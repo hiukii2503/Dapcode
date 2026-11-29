@@ -14,6 +14,7 @@ import com.dapcode.backend_core.dto.admin.DailySubmissionProjection;
 import com.dapcode.backend_core.entity.Submission;
 
 public interface SubmissionRepository extends JpaRepository<Submission, UUID> {
+    @EntityGraph(attributePaths = { "user", "problem" })
     List<Submission> findByUserIdOrderByCreatedAtDesc(UUID userId);
 
     @EntityGraph(attributePaths = { "user", "problem" })

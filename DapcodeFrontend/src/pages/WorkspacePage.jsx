@@ -6,12 +6,13 @@ import MarkdownRenderer from '../components/MarkdownRenderer';
 import CodeEditor, { SUPPORTED_LANGUAGES } from '../components/CodeEditor';
 import ConsoleDrawer from '../components/ConsoleDrawer';
 import AiTutorDrawer from '../components/AiTutorDrawer';
+import SubmissionHistoryPanel from '../components/SubmissionHistoryPanel';
 import SearchModal from '../components/SearchModal';
 import AuthModal from '../components/AuthModal';
 import StreakModal from '../components/StreakModal';
 import DapcodeLogo from '../components/DapcodeLogo';
 import { getProblemBySlug, getProblems } from '../api/problems';
-import { submitCode, subscribeSubmissionStream } from '../api/submissions';
+import { submitCode, subscribeSubmissionStream, getSubmissionHistory } from '../api/submissions';
 import { getCurrentUser } from '../api/auth';
 import { getStarterCode } from '../data/starterTemplates';
 import { useTheme } from '../context/ThemeContext';
@@ -156,7 +157,41 @@ export default function WorkspacePage() {
     error: null,
   });
 
+  const [submissionHistory, setSubmissionHistory] = useState([]);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [historyError, setHistoryError] = useState(null);
+
   const [authPromptMessage, setAuthPromptMessage] = useState('');
+
+  const fetchSubmissionHistory = useCallback(async () => {
+    const token = localStorage.getItem('dapcode_token');
+    if (!token || !user || !slug) {
+      setSubmissionHistory([]);
+      return;
+    }
+    setIsLoadingHistory(true);
+    setHistoryError(null);
+    try {
+      const res = await getSubmissionHistory(slug);
+      const items = res?.data || res || [];
+      setSubmissionHistory(Array.isArray(items) ? items : []);
+    } catch (err) {
+      setHistoryError(err.response?.data?.message || 'Không thể tải lịch sử nộp bài.');
+    } finally {
+      setIsLoadingHistory(false);
+    }
+  }, [slug, user]);
+
+  useEffect(() => {
+    setSubmissionHistory([]);
+    setHistoryError(null);
+  }, [slug]);
+
+  useEffect(() => {
+    if (activeLeftTab === 'submissions') {
+      fetchSubmissionHistory();
+    }
+  }, [activeLeftTab, fetchSubmissionHistory]);
 
   useEffect(() => {
     getProblems({ size: 250 })
@@ -294,6 +329,7 @@ export default function WorkspacePage() {
         result: submissionData,
         error: null,
       });
+      fetchSubmissionHistory();
 
       if (submissionData?.submissionId) {
         subscribeSubmissionStream(submissionData.submissionId, {
@@ -342,7 +378,7 @@ export default function WorkspacePage() {
         error: errMsg,
       });
     }
-  }, [problem, language, code, user]);
+  }, [problem, language, code, user, fetchSubmissionHistory]);
 
   const handleSubmitCode = useCallback(async () => {
     if (!problem) return;
@@ -374,6 +410,7 @@ export default function WorkspacePage() {
         result: submissionData,
         error: null,
       });
+      fetchSubmissionHistory();
 
       const markSolvedForCurrentUser = (solvedSlug) => {
         try {
@@ -442,7 +479,7 @@ export default function WorkspacePage() {
         error: errMsg,
       });
     }
-  }, [problem, language, code, user]);
+  }, [problem, language, code, user, fetchSubmissionHistory]);
 
   if (isLoadingProblem) {
     return (
@@ -488,6 +525,17 @@ export default function WorkspacePage() {
     localStorage.removeItem('dapcode_completed');
     setUser(null);
     window.dispatchEvent(new Event('dapcode-auth-change'));
+  };
+
+  const handleLoadSubmissionToEditor = (sub) => {
+    const matchedLang = SUPPORTED_LANGUAGES.find((l) => l.id === sub.languageId);
+    const nextLang = matchedLang ? matchedLang.key : language;
+    const nextCode = sub.sourceCode || '';
+    if (matchedLang) {
+      setLanguage(nextLang);
+    }
+    setCode(nextCode);
+    writeDraft(slug, nextLang, nextCode);
   };
 
   const displayName = user?.username || user?.name || user?.email?.split('@')[0] || 'User';
@@ -713,12 +761,22 @@ export default function WorkspacePage() {
                     <MarkdownRenderer content={problem.descriptionMarkdown} />
                   </div>
                 ) : (
-                  <div className="d-flex flex-column gap-3">
-                    <div className="fs-xs fw-medium text-body-secondary">Lịch sử bài nộp:</div>
-                    <div className="rounded-2 border bg-body-tertiary p-3 fs-xs text-body-secondary">
-                      Chưa có lượt nộp bài nào được ghi nhận cho bài toán này.
-                    </div>
-                  </div>
+                  <SubmissionHistoryPanel
+                    user={user}
+                    submissions={submissionHistory}
+                    isLoading={isLoadingHistory}
+                    error={historyError}
+                    onRefresh={fetchSubmissionHistory}
+                    onOpenAuth={() => {
+                      writeDraft(slug, language, code);
+                      const returnPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+                      sessionStorage.setItem('dapcode_auth_return', returnPath);
+                      localStorage.setItem('dapcode_auth_return', returnPath);
+                      setAuthPromptMessage('Đăng nhập để xem lịch sử nộp bài của bạn.');
+                      setIsAuthOpen(true);
+                    }}
+                    onLoadToEditor={handleLoadSubmissionToEditor}
+                  />
                 )}
               </div>
             </div>

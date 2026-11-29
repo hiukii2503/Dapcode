@@ -16,6 +16,12 @@ export const getSolvedSlugs = async () => {
   return await api.get('/submissions/solved-slugs');
 };
 
+export const getSubmissionHistory = async (problemSlug) => {
+  return await api.get('/submissions/history', {
+    params: problemSlug ? { problemSlug } : undefined,
+  });
+};
+
 export const subscribeSubmissionStream = (submissionId, { onInit, onProgress, onComplete, onError }) => {
   const token = localStorage.getItem('dapcode_token');
   const url = token

@@ -19,4 +19,6 @@ public interface SubmissionService {
     SseEmitter subscribeStream(UUID submissionId, Users currUser);
 
     List<String> getSolvedProblemSlugs(UUID userId);
+
+    List<SubmissionDetailResponse> getSubmissionHistory(UUID userId, String problemSlug);
 }

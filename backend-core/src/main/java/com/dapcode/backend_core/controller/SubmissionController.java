@@ -7,6 +7,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -60,6 +61,17 @@ public class SubmissionController {
             return ApiResponse.success(List.of());
         }
         return ApiResponse.success(submissionService.getSolvedProblemSlugs(currUser.getId()));
+    }
+
+    @GetMapping("/history")
+    public ApiResponse<List<SubmissionDetailResponse>> getSubmissionHistory(
+            @AuthenticationPrincipal Users currUser,
+            @RequestParam(required = false) String problemSlug) {
+        if (currUser == null) {
+            return ApiResponse.success(List.of());
+        }
+        return ApiResponse.success(
+                submissionService.getSubmissionHistory(currUser.getId(), problemSlug));
     }
 
 }

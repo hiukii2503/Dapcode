@@ -459,20 +459,23 @@ public class SubmissionServiceImpl implements SubmissionService {
         SseEmitter emitter = streamManager.createEmitter(submissionId);
 
         if (!"PENDING".equals(submission.getStatus())) {
-            SubmissionDetailResponse detail = SubmissionDetailResponse.builder()
-                    .id(submission.getId())
-                    .problemSlug(submission.getProblem().getSlug())
-                    .problemTitle(submission.getProblem().getTitle())
-                    .status(submission.getStatus())
-                    .sourceCode(submission.getSourceCode())
-                    .languageId(submission.getLanguageId())
-                    .totalRuntimeMs(submission.getTotalRuntimeMs())
-                    .maxMemoryKb(submission.getMaxMemoryKb())
-                    .createdAt(submission.getCreatedAt())
-                    .build();
-            streamManager.sendCompleted(submissionId, detail);
+            streamManager.sendCompleted(submissionId, toDetailResponse(submission));
         }
         return emitter;
+    }
+
+    private SubmissionDetailResponse toDetailResponse(Submission submission) {
+        return SubmissionDetailResponse.builder()
+                .id(submission.getId())
+                .problemSlug(submission.getProblem().getSlug())
+                .problemTitle(submission.getProblem().getTitle())
+                .status(submission.getStatus())
+                .sourceCode(submission.getSourceCode())
+                .languageId(submission.getLanguageId())
+                .totalRuntimeMs(submission.getTotalRuntimeMs())
+                .maxMemoryKb(submission.getMaxMemoryKb())
+                .createdAt(submission.getCreatedAt())
+                .build();
     }
 
     @Override
@@ -486,15 +489,7 @@ public class SubmissionServiceImpl implements SubmissionService {
             throw new AppException(ErrorCode.UNAUTHENTICATED);
         }
 
-        return SubmissionDetailResponse.builder().id(submission.getId())
-                .problemSlug(submission.getProblem().getSlug())
-                .problemTitle(submission.getProblem().getTitle())
-                .status(submission.getStatus())
-                .sourceCode(submission.getSourceCode())
-                .languageId(submission.getLanguageId())
-                .totalRuntimeMs(submission.getTotalRuntimeMs())
-                .maxMemoryKb(submission.getMaxMemoryKb())
-                .createdAt(submission.getCreatedAt()).build();
+        return toDetailResponse(submission);
     }
 
     @Override
@@ -503,6 +498,22 @@ public class SubmissionServiceImpl implements SubmissionService {
             return List.of();
         }
         return submissionRepository.findSolvedProblemSlugsByUserId(userId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SubmissionDetailResponse> getSubmissionHistory(UUID userId, String problemSlug) {
+        if (userId == null) {
+            return List.of();
+        }
+        List<Submission> submissions;
+        if (problemSlug != null && !problemSlug.isBlank()) {
+            Problem problem = findProblemBySlug(problemSlug.trim());
+            submissions = submissionRepository.findByUserIdAndProblemIdOrderByCreatedAtDesc(userId, problem.getId());
+        } else {
+            submissions = submissionRepository.findByUserIdOrderByCreatedAtDesc(userId);
+        }
+        return submissions.stream().map(this::toDetailResponse).toList();
     }
 
 }

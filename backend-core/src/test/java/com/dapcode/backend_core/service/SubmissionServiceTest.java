@@ -187,4 +187,65 @@ class SubmissionServiceTest {
         assertEquals("ACCEPTED", detail.getStatus());
         assertEquals("two-sum", detail.getProblemSlug());
     }
+
+    @Test
+    @DisplayName("Lấy lịch sử bài nộp theo bài toán cụ thể")
+    void getSubmissionHistory_WithProblemSlug_ReturnsFilteredList() {
+        Submission sub = Submission.builder()
+                .id(UUID.randomUUID())
+                .user(sampleUser)
+                .problem(sampleProblem)
+                .sourceCode("class Solution:\n    pass")
+                .languageId(71)
+                .status("ACCEPTED")
+                .totalRuntimeMs(12.0)
+                .maxMemoryKb(4096)
+                .build();
+
+        when(problemRepository.findBySlug("two-sum")).thenReturn(Optional.of(sampleProblem));
+        when(submissionRepository.findByUserIdAndProblemIdOrderByCreatedAtDesc(
+                sampleUser.getId(), sampleProblem.getId()))
+                .thenReturn(List.of(sub));
+
+        List<SubmissionDetailResponse> history = submissionService.getSubmissionHistory(
+                sampleUser.getId(), " two-sum ");
+
+        assertEquals(1, history.size());
+        assertEquals(sub.getId(), history.get(0).getId());
+        assertEquals("two-sum", history.get(0).getProblemSlug());
+        assertEquals("Two Sum", history.get(0).getProblemTitle());
+        assertEquals("ACCEPTED", history.get(0).getStatus());
+    }
+
+    @Test
+    @DisplayName("Lấy toàn bộ lịch sử bài nộp khi không truyền problemSlug")
+    void getSubmissionHistory_WithoutProblemSlug_ReturnsAllForUser() {
+        Submission sub = Submission.builder()
+                .id(UUID.randomUUID())
+                .user(sampleUser)
+                .problem(sampleProblem)
+                .sourceCode("print(1)")
+                .languageId(71)
+                .status("WRONG_ANSWER")
+                .build();
+
+        when(submissionRepository.findByUserIdOrderByCreatedAtDesc(sampleUser.getId()))
+                .thenReturn(List.of(sub));
+
+        List<SubmissionDetailResponse> history = submissionService.getSubmissionHistory(
+                sampleUser.getId(), null);
+
+        assertEquals(1, history.size());
+        assertEquals("WRONG_ANSWER", history.get(0).getStatus());
+        verify(problemRepository, never()).findBySlug(any());
+    }
+
+    @Test
+    @DisplayName("Trả về danh sách rỗng khi userId là null")
+    void getSubmissionHistory_NullUserId_ReturnsEmptyList() {
+        List<SubmissionDetailResponse> history = submissionService.getSubmissionHistory(null, "two-sum");
+
+        assertTrue(history.isEmpty());
+        verifyNoInteractions(submissionRepository);
+    }
 }
