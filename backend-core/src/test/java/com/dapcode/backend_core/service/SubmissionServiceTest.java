@@ -16,6 +16,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.dapcode.backend_core.common.ErrorCode;
 import com.dapcode.backend_core.dto.submission.SubmissionDetailResponse;
 import com.dapcode.backend_core.dto.submission.SubmissionResponse;
 import com.dapcode.backend_core.dto.submission.SubmitCodeRequest;
@@ -189,7 +190,81 @@ class SubmissionServiceTest {
     }
 
     @Test
-    @DisplayName("Lấy lịch sử bài nộp theo bài toán cụ thể")
+    @DisplayName("Chặn IDOR: người dùng chưa đăng nhập không thể xem bài nộp hoặc subscribe stream")
+    void getSubmissionByIdAndStream_Unauthenticated_ThrowsUnauthenticated() {
+        UUID subId = UUID.randomUUID();
+        Submission sub = Submission.builder()
+                .id(subId)
+                .user(sampleUser)
+                .problem(sampleProblem)
+                .status("ACCEPTED")
+                .build();
+
+        when(submissionRepository.findById(subId)).thenReturn(Optional.of(sub));
+
+        AppException ex1 = assertThrows(AppException.class, () -> submissionService.getSubmissionById(subId, null));
+        assertEquals(ErrorCode.UNAUTHENTICATED, ex1.getErrorCode());
+
+        AppException ex2 = assertThrows(AppException.class, () -> submissionService.subscribeStream(subId, null));
+        assertEquals(ErrorCode.UNAUTHENTICATED, ex2.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("Chặn IDOR: người dùng khác không thể xem bài nộp hoặc subscribe stream của người khác")
+    void getSubmissionByIdAndStream_OtherUser_ThrowsUnauthorized() {
+        UUID subId = UUID.randomUUID();
+        Submission sub = Submission.builder()
+                .id(subId)
+                .user(sampleUser)
+                .problem(sampleProblem)
+                .status("ACCEPTED")
+                .build();
+
+        Users otherUser = Users.builder()
+                .id(UUID.randomUUID())
+                .username("attacker")
+                .role("ROLE_USER")
+                .isActive(true)
+                .build();
+
+        when(submissionRepository.findById(subId)).thenReturn(Optional.of(sub));
+
+        AppException ex1 = assertThrows(AppException.class, () -> submissionService.getSubmissionById(subId, otherUser));
+        assertEquals(ErrorCode.UNAUTHORIZED, ex1.getErrorCode());
+
+        AppException ex2 = assertThrows(AppException.class, () -> submissionService.subscribeStream(subId, otherUser));
+        assertEquals(ErrorCode.UNAUTHORIZED, ex2.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("Admin được phép xem chi tiết bài nộp của học viên")
+    void getSubmissionById_Admin_Success() {
+        UUID subId = UUID.randomUUID();
+        Submission sub = Submission.builder()
+                .id(subId)
+                .user(sampleUser)
+                .problem(sampleProblem)
+                .sourceCode("print('ok')")
+                .languageId(71)
+                .status("ACCEPTED")
+                .build();
+
+        Users adminUser = Users.builder()
+                .id(UUID.randomUUID())
+                .username("admin")
+                .role("ROLE_ADMIN")
+                .isActive(true)
+                .build();
+
+        when(submissionRepository.findById(subId)).thenReturn(Optional.of(sub));
+
+        SubmissionDetailResponse detail = submissionService.getSubmissionById(subId, adminUser);
+        assertNotNull(detail);
+        assertEquals(subId, detail.getId());
+    }
+
+    @Test
+    @DisplayName("Lấy lịch sử bài nộp theo bài toán cụ thể (giới hạn 50 bản ghi gần nhất)")
     void getSubmissionHistory_WithProblemSlug_ReturnsFilteredList() {
         Submission sub = Submission.builder()
                 .id(UUID.randomUUID())
@@ -203,7 +278,7 @@ class SubmissionServiceTest {
                 .build();
 
         when(problemRepository.findBySlug("two-sum")).thenReturn(Optional.of(sampleProblem));
-        when(submissionRepository.findByUserIdAndProblemIdOrderByCreatedAtDesc(
+        when(submissionRepository.findTop50ByUserIdAndProblemIdOrderByCreatedAtDesc(
                 sampleUser.getId(), sampleProblem.getId()))
                 .thenReturn(List.of(sub));
 
@@ -218,7 +293,7 @@ class SubmissionServiceTest {
     }
 
     @Test
-    @DisplayName("Lấy toàn bộ lịch sử bài nộp khi không truyền problemSlug")
+    @DisplayName("Lấy toàn bộ lịch sử bài nộp khi không truyền problemSlug (giới hạn 50 bản ghi gần nhất)")
     void getSubmissionHistory_WithoutProblemSlug_ReturnsAllForUser() {
         Submission sub = Submission.builder()
                 .id(UUID.randomUUID())
@@ -229,7 +304,7 @@ class SubmissionServiceTest {
                 .status("WRONG_ANSWER")
                 .build();
 
-        when(submissionRepository.findByUserIdOrderByCreatedAtDesc(sampleUser.getId()))
+        when(submissionRepository.findTop50ByUserIdOrderByCreatedAtDesc(sampleUser.getId()))
                 .thenReturn(List.of(sub));
 
         List<SubmissionDetailResponse> history = submissionService.getSubmissionHistory(

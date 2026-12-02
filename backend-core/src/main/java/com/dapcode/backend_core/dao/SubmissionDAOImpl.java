@@ -125,6 +125,57 @@ public class SubmissionDAOImpl implements SubmissionDAO {
     }
 
     @Override
+    public List<Submission> findTop50ByUserId(UUID userId) {
+        String sql = """
+                SELECT s.*, p.slug AS problem_slug, p.title AS problem_title
+                FROM submissions s
+                LEFT JOIN problems p ON s.problem_id = p.id
+                WHERE s.user_id = ?
+                ORDER BY s.created_at DESC
+                LIMIT 50
+                """;
+        List<Submission> list = new ArrayList<>();
+        try (Connection conn = DBContext.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setObject(1, userId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(mapResultSetToSubmissionWithProblem(rs));
+                }
+            }
+        } catch (SQLException e) {
+            log.error("Lỗi khi findTop50ByUserId submissions qua JDBC: {}", e.getMessage());
+        }
+        return list;
+    }
+
+    @Override
+    public List<Submission> findTop50ByUserIdAndProblemId(UUID userId, UUID problemId) {
+        String sql = """
+                SELECT s.*, p.slug AS problem_slug, p.title AS problem_title
+                FROM submissions s
+                LEFT JOIN problems p ON s.problem_id = p.id
+                WHERE s.user_id = ? AND s.problem_id = ?
+                ORDER BY s.created_at DESC
+                LIMIT 50
+                """;
+        List<Submission> list = new ArrayList<>();
+        try (Connection conn = DBContext.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setObject(1, userId);
+            ps.setObject(2, problemId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(mapResultSetToSubmissionWithProblem(rs));
+                }
+            }
+        } catch (SQLException e) {
+            log.error("Lỗi khi findTop50ByUserIdAndProblemId submissions qua JDBC: {}", e.getMessage());
+        }
+        return list;
+    }
+
+    @Override
     public List<String> findSolvedProblemSlugsByUserId(UUID userId) {
         String sql = """
                 SELECT DISTINCT p.slug

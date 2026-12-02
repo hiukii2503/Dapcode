@@ -37,7 +37,7 @@ public class ProblemServiceImpl implements ProblemService {
         private final ObjectMapper objectMapper = new ObjectMapper();
 
         @Override
-        @Cacheable("problems")
+        @Cacheable(value = "problems", condition = "#search == null || #search.isBlank()")
         public PageResponse<ProblemSummaryResponse> getProblems(
                         String category,
                         String difficulty,

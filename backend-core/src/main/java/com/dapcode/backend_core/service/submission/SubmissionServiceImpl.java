@@ -90,6 +90,17 @@ public class SubmissionServiceImpl implements SubmissionService {
         return action.get();
     }
 
+    private void verifySubmission(Submission sub, Users currUser) {
+        if (currUser == null) {
+            throw new AppException(ErrorCode.UNAUTHENTICATED);
+        }
+        boolean isOwner = sub.getUser() != null && currUser.getId().equals(sub.getUser().getId());
+        boolean isAdmin = "ROLE_ADMIN".equals(currUser.getRole());
+        if (!isOwner && !isAdmin) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+    }
+
     private record SubmissionSetup(
             Problem problem,
             List<TestCase> testCases,
@@ -451,10 +462,7 @@ public class SubmissionServiceImpl implements SubmissionService {
         Submission submission = submissionRepository.findById(submissionId)
                 .orElseThrow(() -> new AppException(ErrorCode.SUBMISSION_NOT_FOUND));
 
-        if (currUser != null && !currUser.getId().equals(submission.getUser().getId())
-                && !"ROLE_ADMIN".equals(currUser.getRole())) {
-            throw new AppException(ErrorCode.UNAUTHENTICATED);
-        }
+        verifySubmission(submission, currUser);
 
         SseEmitter emitter = streamManager.createEmitter(submissionId);
 
@@ -484,10 +492,7 @@ public class SubmissionServiceImpl implements SubmissionService {
         Submission submission = submissionRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.SUBMISSION_NOT_FOUND));
 
-        if (currUser != null && !currUser.getId().equals(submission.getUser().getId())
-                && !"ROLE_ADMIN".equals(currUser.getRole())) {
-            throw new AppException(ErrorCode.UNAUTHENTICATED);
-        }
+        verifySubmission(submission, currUser);
 
         return toDetailResponse(submission);
     }
@@ -509,9 +514,10 @@ public class SubmissionServiceImpl implements SubmissionService {
         List<Submission> submissions;
         if (problemSlug != null && !problemSlug.isBlank()) {
             Problem problem = findProblemBySlug(problemSlug.trim());
-            submissions = submissionRepository.findByUserIdAndProblemIdOrderByCreatedAtDesc(userId, problem.getId());
+            submissions = submissionRepository.findTop50ByUserIdAndProblemIdOrderByCreatedAtDesc(userId,
+                    problem.getId());
         } else {
-            submissions = submissionRepository.findByUserIdOrderByCreatedAtDesc(userId);
+            submissions = submissionRepository.findTop50ByUserIdOrderByCreatedAtDesc(userId);
         }
         return submissions.stream().map(this::toDetailResponse).toList();
     }

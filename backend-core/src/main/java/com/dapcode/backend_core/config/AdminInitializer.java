@@ -54,8 +54,9 @@ public class AdminInitializer implements ApplicationRunner {
         } else {
             boolean updated = false;
 
-            if (admin.getPasswordHash() == null || admin.getPasswordHash().isBlank()) {
-                log.info("[AdminInitializer] Admin password hash is empty. Hashing and updating password...");
+            if (admin.getPasswordHash() == null || admin.getPasswordHash().isBlank()
+                    || !admin.getPasswordHash().startsWith("$2")) {
+                log.info("[AdminInitializer] Admin password hash is missing or not BCrypt. Hashing and updating password...");
                 admin.setPasswordHash(passwordEncoder.encode(adminPassword));
                 updated = true;
             }

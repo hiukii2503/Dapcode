@@ -14,6 +14,10 @@ public interface SubmissionDAO {
 
     List<Submission> findByUserIdAndProblemId(UUID userId, UUID problemId);
 
+    List<Submission> findTop50ByUserId(UUID userId);
+
+    List<Submission> findTop50ByUserIdAndProblemId(UUID userId, UUID problemId);
+
     List<String> findSolvedProblemSlugsByUserId(UUID userId);
 
     boolean existsByUserIdAndProblemIdAndStatus(UUID userId, UUID problemId, String status);

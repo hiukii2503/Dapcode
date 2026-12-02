@@ -20,6 +20,12 @@ public interface SubmissionRepository extends JpaRepository<Submission, UUID> {
     @EntityGraph(attributePaths = { "user", "problem" })
     List<Submission> findByUserIdAndProblemIdOrderByCreatedAtDesc(UUID userId, UUID problemId);
 
+    @EntityGraph(attributePaths = { "problem" })
+    List<Submission> findTop50ByUserIdOrderByCreatedAtDesc(UUID userId);
+
+    @EntityGraph(attributePaths = { "problem" })
+    List<Submission> findTop50ByUserIdAndProblemIdOrderByCreatedAtDesc(UUID userId, UUID problemId);
+
     long countByStatus(String status);
 
     @EntityGraph(attributePaths = {"user", "problem"})

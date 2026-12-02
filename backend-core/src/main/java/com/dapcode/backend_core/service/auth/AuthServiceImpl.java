@@ -35,11 +35,28 @@ public class AuthServiceImpl implements AuthService {
     @Value("${spring.security.oauth2.client.registration.google.client-id}")
     private String googleClientId;
 
+    private volatile GoogleIdTokenVerifier googleIdTokenVerifier;
+
+    private GoogleIdTokenVerifier getGoogleIdTokenVerifier() {
+        GoogleIdTokenVerifier verifier = googleIdTokenVerifier;
+        if (verifier == null) {
+            synchronized (this) {
+                verifier = googleIdTokenVerifier;
+                if (verifier == null) {
+                    verifier = new GoogleIdTokenVerifier.Builder(new NetHttpTransport(),
+                            GsonFactory.getDefaultInstance())
+                            .setAudience(Collections.singletonList(googleClientId))
+                            .build();
+                    googleIdTokenVerifier = verifier;
+                }
+            }
+        }
+        return verifier;
+    }
+
     private GoogleIdToken verifyGoogleIdToken(String idTokenString) {
         try {
-            GoogleIdTokenVerifier verifier = new GoogleIdTokenVerifier.Builder(new NetHttpTransport(),
-                    new GsonFactory()).setAudience(Collections.singletonList(googleClientId)).build();
-            return verifier.verify(idTokenString);
+            return getGoogleIdTokenVerifier().verify(idTokenString);
         } catch (Exception e) {
             log.error("Lỗi khi verify Google ID Token: {}", e.getMessage());
             return null;
@@ -130,6 +147,7 @@ public class AuthServiceImpl implements AuthService {
         }
 
         boolean passwordMatches = user.getPasswordHash() != null
+                && !user.getPasswordHash().isBlank()
                 && passwordEncoder.matches(password, user.getPasswordHash());
 
         if (!passwordMatches) {
