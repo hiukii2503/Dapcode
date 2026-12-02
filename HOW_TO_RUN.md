@@ -77,6 +77,7 @@ Mở Terminal tại thư mục `backend-core`:
 Khi thấy dòng `Started BackendCoreApplication ...` và `Tomcat started on port 8080`:
 - **API Base URL**: `http://localhost:8080/api/v1`
 - **Tài liệu API (Swagger UI)**: `http://localhost:8080/swagger-ui/index.html`
+- **Flyway Migration (`V1`–`V13`)**: Tự động khởi tạo schema, 250 bài tập + test case chuẩn hóa (`V3`, `V12`, `V13`), 29 bài giảng lý thuyết (`V6`), starter template đa ngôn ngữ (`V8`, `V12`) và tài khoản quản trị mặc định được băm **BCrypt** tự động bởi `AdminInitializer` (`ADMIN_DEFAULT_USERNAME` / `ADMIN_DEFAULT_EMAIL` / `ADMIN_DEFAULT_PASSWORD`).
 
 ---
 
@@ -90,8 +91,16 @@ npm install
 npm run dev
 ```
 
+Để build và chạy thử đúng bản production *(ẩn toàn bộ nút điền mẫu Admin Dev)*:
+
+```bash
+npm run build
+npm run preview
+```
+
 Truy cập ứng dụng trên trình duyệt:
-- **Trang Học viên (Roadmap / Bài tập / Bài giảng)**: `http://localhost:5173`
+- **Trang Học viên (Roadmap / Bài tập / Bài giảng / Workspace)**: `http://localhost:5173`
+  - Hỗ trợ tab **Lịch sử nộp** (hiển thị tối đa 50 lần nộp gần nhất cho từng bài, xem và nạp lại mã nguồn vào Editor; yêu cầu đăng nhập JWT cho toàn bộ `/api/v1/submissions/**`, giới hạn mã nguồn tối đa `64 KB`).
 - **Trang Quản trị (Admin Dashboard)**: `http://localhost:5173/admin`
 
 ---
