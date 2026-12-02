@@ -20,8 +20,8 @@ import DapcodeLogo from './DapcodeLogo';
 export default function AdminRoute({ children }) {
   const [state, setState] = useState('checking'); // 'checking' | 'ok' | 'denied'
   const [currentUser, setCurrentUser] = useState(null);
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('admin123');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -78,7 +78,6 @@ export default function AdminRoute({ children }) {
         localStorage.setItem('dapcode_token', data.token);
         const userObj = data.user || {
           username: username.trim(),
-          email: 'admin@dapcode.io',
           role: 'ROLE_ADMIN',
         };
         localStorage.setItem('dapcode_user', JSON.stringify(userObj));
@@ -93,15 +92,16 @@ export default function AdminRoute({ children }) {
       const msg =
         err?.response?.data?.message ||
         err?.message ||
-        'Tài khoản hoặc mật khẩu không chính xác. Tài khoản mặc định: admin / admin123';
+        'Tài khoản hoặc mật khẩu quản trị không chính xác.';
       setErrorMessage(msg);
       setIsLoading(false);
     }
   };
 
   const handleFillDemo = () => {
-    setUsername('admin');
-    setPassword('admin123');
+    if (!import.meta.env.DEV) return;
+    setUsername(import.meta.env.VITE_DEV_ADMIN_EMAIL || 'admin');
+    setPassword(import.meta.env.VITE_DEV_ADMIN_PASSWORD || 'admin123');
     setErrorMessage('');
   };
 
@@ -222,7 +222,7 @@ export default function AdminRoute({ children }) {
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="admin hoặc admin@dapcode.io"
+                placeholder="Nhập tên đăng nhập hoặc email quản trị"
                 className="form-control ps-5 py-2 rounded-3 fs-xs"
               />
             </div>
@@ -233,14 +233,16 @@ export default function AdminRoute({ children }) {
               <label className="form-label mb-0">
                 Mật khẩu
               </label>
-              <button
-                type="button"
-                onClick={handleFillDemo}
-                className="btn btn-link p-0 border-0 fs-2xs text-primary d-flex align-items-center gap-1"
-              >
-                <Sparkles size={12} />
-                <span>Điền mẫu (admin / admin123)</span>
-              </button>
+              {import.meta.env.DEV && (
+                <button
+                  type="button"
+                  onClick={handleFillDemo}
+                  className="btn btn-link p-0 border-0 fs-2xs text-primary d-flex align-items-center gap-1"
+                >
+                  <Sparkles size={12} />
+                  <span>Điền mẫu (Dev)</span>
+                </button>
+              )}
             </div>
             <div className="position-relative">
               <div className="pe-none position-absolute top-50 translate-middle-y d-flex text-body-secondary" style={{ left: 12 }}>

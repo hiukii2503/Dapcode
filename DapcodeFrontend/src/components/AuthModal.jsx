@@ -10,8 +10,8 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess, promptMessa
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState(null);
 
-  const [adminUsername, setAdminUsername] = useState('admin');
-  const [adminPassword, setAdminPassword] = useState('admin123');
+  const [adminUsername, setAdminUsername] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
@@ -19,8 +19,8 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess, promptMessa
       setMode('default');
       setErrorMsg(null);
       setIsLoading(false);
-      setAdminUsername('admin');
-      setAdminPassword('admin123');
+      setAdminUsername('');
+      setAdminPassword('');
       setShowPassword(false);
     }
   }, [isOpen]);
@@ -95,14 +95,8 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess, promptMessa
       if (data && data.token) {
         localStorage.setItem('dapcode_token', data.token);
         const adminUser = data.user || {
-          id: '0529d450-19bc-4762-931b-28c7daf3d6ec',
           username: adminUsername.trim(),
-          name: 'LiệtCode Admin',
-          email: 'admin@dapcode.io',
           role: 'ROLE_ADMIN',
-          avatarUrl: 'https://api.dicebear.com/7.x/bottts/svg?seed=admin',
-          streak: 30,
-          xp: 9999,
         };
         localStorage.setItem('dapcode_user', JSON.stringify(adminUser));
         if (onLoginSuccess) onLoginSuccess(adminUser);
@@ -274,7 +268,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess, promptMessa
                       setAdminUsername(e.target.value);
                       setErrorMsg(null);
                     }}
-                    placeholder="admin hoặc admin@dapcode.io"
+                    placeholder="Nhập tên đăng nhập hoặc email quản trị"
                     className="form-control ps-5 py-2 fs-xs"
                     autoFocus
                   />
@@ -286,18 +280,20 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess, promptMessa
                   <label className="form-label fs-xs fw-medium text-body-secondary mb-0">
                     Mật khẩu
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAdminUsername('admin');
-                      setAdminPassword('admin123');
-                      setErrorMsg(null);
-                    }}
-                    className="btn btn-link p-0 border-0 fs-2xs text-primary d-flex align-items-center gap-1 text-decoration-none"
-                  >
-                    <Sparkles size={11} />
-                    <span>Điền mẫu</span>
-                  </button>
+                  {import.meta.env.DEV && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdminUsername(import.meta.env.VITE_DEV_ADMIN_EMAIL || 'admin');
+                        setAdminPassword(import.meta.env.VITE_DEV_ADMIN_PASSWORD || 'admin123');
+                        setErrorMsg(null);
+                      }}
+                      className="btn btn-link p-0 border-0 fs-2xs text-primary d-flex align-items-center gap-1 text-decoration-none"
+                    >
+                      <Sparkles size={11} />
+                      <span>Điền mẫu (Dev)</span>
+                    </button>
+                  )}
                 </div>
                 <div className="position-relative">
                   <div
