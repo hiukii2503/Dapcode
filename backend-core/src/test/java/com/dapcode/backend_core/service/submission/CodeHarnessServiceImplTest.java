@@ -28,7 +28,7 @@ class CodeHarnessServiceImplTest {
         Path mainJava = dir.resolve("Main.java");
         Files.writeString(mainJava, wrapped, StandardCharsets.UTF_8);
 
-        Process compile = new ProcessBuilder("javac", mainJava.toString())
+        Process compile = new ProcessBuilder("javac", "--release", "13", mainJava.toString())
                 .directory(dir.toFile())
                 .redirectErrorStream(true)
                 .start();

@@ -2885,8 +2885,11 @@ __META_INIT__    }
         }
         if (List.class.isAssignableFrom(type)) {
             Type elemType = null;
-            if (genericType instanceof ParameterizedType pt && pt.getActualTypeArguments().length > 0) {
-                elemType = pt.getActualTypeArguments()[0];
+            if (genericType instanceof ParameterizedType) {
+                ParameterizedType pt = (ParameterizedType) genericType;
+                if (pt.getActualTypeArguments().length > 0) {
+                    elemType = pt.getActualTypeArguments()[0];
+                }
             }
             List<String> tokens = parseArrayTokens(s);
             if (!tokens.isEmpty() && tokens.get(0).trim().startsWith("[")) {

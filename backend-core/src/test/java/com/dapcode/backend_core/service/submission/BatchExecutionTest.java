@@ -89,7 +89,7 @@ class BatchExecutionTest {
         Path mainJava = tempDir.resolve("Main.java");
         Files.writeString(mainJava, wrapped, StandardCharsets.UTF_8);
 
-        Process compile = new ProcessBuilder("javac", mainJava.toString())
+        Process compile = new ProcessBuilder("javac", "--release", "13", mainJava.toString())
                 .directory(tempDir.toFile()).redirectErrorStream(true).start();
         String cOut = readAll(compile.getInputStream());
         assertTrue(compile.waitFor(20, TimeUnit.SECONDS));
@@ -150,7 +150,7 @@ class BatchExecutionTest {
         Path mainJava = tempDir.resolve("Main.java");
         Files.writeString(mainJava, wrapped, StandardCharsets.UTF_8);
 
-        Process compile = new ProcessBuilder("javac", mainJava.toString())
+        Process compile = new ProcessBuilder("javac", "--release", "13", mainJava.toString())
                 .directory(tempDir.toFile()).redirectErrorStream(true).start();
         assertTrue(compile.waitFor(20, TimeUnit.SECONDS));
         assertEquals(0, compile.exitValue(), readAll(compile.getInputStream()));
