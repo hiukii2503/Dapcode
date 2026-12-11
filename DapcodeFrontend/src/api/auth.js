@@ -1,5 +1,21 @@
 import api from './client';
 
+export const loginWithEmail = async (email, password) => {
+  return await api.post('/auth/login', { email, password });
+};
+
+export const registerWithEmail = async ({ username, email, password }) => {
+  return await api.post('/auth/register', { username, email, password });
+};
+
+export const requestPasswordResetOtp = async (email) => {
+  return await api.post('/auth/forgot-password', { email });
+};
+
+export const resetPasswordWithOtp = async ({ email, otp, newPassword }) => {
+  return await api.post('/auth/reset-password', { email, otp, newPassword });
+};
+
 export const loginWithGoogle = async (idToken) => {
   return await api.post('/auth/google', { idToken });
 };

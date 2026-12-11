@@ -22,8 +22,10 @@ import com.dapcode.backend_core.common.ErrorCode;
 import com.dapcode.backend_core.dto.auth.AdminLoginRequest;
 import com.dapcode.backend_core.entity.Users;
 import com.dapcode.backend_core.exception.AppException;
+import com.dapcode.backend_core.repository.PasswordResetRepository;
 import com.dapcode.backend_core.repository.UserRepository;
 import com.dapcode.backend_core.service.auth.AuthServiceImpl;
+import com.dapcode.backend_core.service.mail.EmailService;
 
 class JwtAndAuthSecurityTest {
 
@@ -43,7 +45,12 @@ class JwtAndAuthSecurityTest {
         userRepository = mock(UserRepository.class);
         jwtFilter = new JwtAuthenticationFilter(tokenProvider, userRepository);
         passwordEncoder = new BCryptPasswordEncoder();
-        authService = new AuthServiceImpl(userRepository, tokenProvider, passwordEncoder);
+        authService = new AuthServiceImpl(
+                userRepository,
+                tokenProvider,
+                passwordEncoder,
+                mock(PasswordResetRepository.class),
+                mock(EmailService.class));
         SecurityContextHolder.clearContext();
     }
 
