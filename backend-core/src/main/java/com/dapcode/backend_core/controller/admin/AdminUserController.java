@@ -4,6 +4,7 @@ import java.util.UUID;
 import java.util.List;
 
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,7 +37,7 @@ public class AdminUserController {
     public ApiResponse<PageResponse<AdminUserResponse>> getUsers(@RequestParam(required = false) String search,
             @RequestParam(required = false) String role,
             @RequestParam(required = false) Boolean isActive,
-            @PageableDefault(size = 20) Pageable pageable) {
+            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
         PageResponse<AdminUserResponse> res = adminUserService.getUsers(search, role, isActive, pageable);
         return ApiResponse.success(res);
     }

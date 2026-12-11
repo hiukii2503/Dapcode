@@ -3,6 +3,7 @@ package com.dapcode.backend_core.controller;
 import java.util.List;
 
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -34,7 +35,7 @@ public class TheoryController {
     public ApiResponse<PageResponse<TheorySummaryResponse>> getTheoriesPaged(
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String search,
-            @PageableDefault(size = 9) Pageable pageable) {
+            @PageableDefault(size = 9, sort = {"category", "orderIndex"}, direction = Sort.Direction.ASC) Pageable pageable) {
         PageResponse<TheorySummaryResponse> response = theoryService.getTheoriesPaged(category, search, pageable);
         return ApiResponse.success(response);
     }

@@ -14,6 +14,8 @@ public interface SubmissionService {
 
     SubmissionResponse submitAndEvaluate(SubmitCodeRequest request);
 
+    SubmissionResponse runCode(SubmitCodeRequest request);
+
     SubmissionDetailResponse getSubmissionById(UUID id, Users currUser);
 
     SseEmitter subscribeStream(UUID submissionId, Users currUser);

@@ -64,6 +64,9 @@ public class Users {
     @Column(name = "banned_reason", length = 255)
     private String bannedReason;
 
+    @Column(name = "password_changed_at")
+    private Instant passwordChangedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private Instant createdAt;

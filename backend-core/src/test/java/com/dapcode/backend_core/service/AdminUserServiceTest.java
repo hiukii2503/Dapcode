@@ -116,4 +116,17 @@ public class AdminUserServiceTest {
         assertEquals("ROLE_ADMIN", res.getRole());
         verify(userRepository).save(targetUser);
     }
+
+    @Test
+    void testUpdateUserRole_InvalidRole_Rejected() {
+        UpdateUserRoleRequest req = UpdateUserRoleRequest.builder()
+                .role("SUPER_HACKER")
+                .build();
+
+        when(userRepository.findById(targetUserId)).thenReturn(Optional.of(targetUser));
+
+        AppException ex = assertThrows(AppException.class,
+                () -> adminUserService.updateUserRole(targetUserId, req, currentAdmin));
+        assertEquals(ErrorCode.INVALID_REQUEST, ex.getErrorCode());
+    }
 }

@@ -6,12 +6,15 @@ services:
       - ./judge0.conf:/judge0.conf:ro
       - ./active.rb:/api/db/languages/active.rb:ro
     ports:
-      - "2358:2358"
+      - "127.0.0.1:2358:2358"
     privileged: true
+    mem_limit: 2g
     restart: unless-stopped
     depends_on:
-      - db
-      - redis
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
   workers:
     image: judge0/judge0:1.13.1
@@ -21,15 +24,23 @@ services:
       - ./judge0.conf:/judge0.conf:ro
       - ./active.rb:/api/db/languages/active.rb:ro
     privileged: true
+    mem_limit: 4g
     restart: unless-stopped
     depends_on:
-      - db
-      - redis
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
   db:
-    image: postgres:13.0
+    image: postgres:13-alpine
     container_name: dapcode-judge0-db
     env_file: judge0.conf
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U judge0 -d judge0"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     volumes:
       - judge0-postgres-data:/var/lib/postgresql/data/
     restart: unless-stopped
@@ -39,6 +50,11 @@ services:
     container_name: dapcode-judge0-redis
     command: ["redis-server", "--appendonly", "no", "--requirepass", "judge0redispassword"]
     env_file: judge0.conf
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "judge0redispassword", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     restart: unless-stopped
 
 volumes:

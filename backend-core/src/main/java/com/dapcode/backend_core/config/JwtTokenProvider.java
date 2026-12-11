@@ -63,6 +63,11 @@ public class JwtTokenProvider {
         return UUID.fromString(claims.getSubject());
     }
 
+    public Date getIssuedAtFromToken(String token) {
+        Claims claims = Jwts.parser().verifyWith(getSigningKey()).build().parseSignedClaims(token).getPayload();
+        return claims.getIssuedAt();
+    }
+
     public boolean validateToken(String token) {
         try {
             Jwts.parser().verifyWith(getSigningKey()).build().parseSignedClaims(token);

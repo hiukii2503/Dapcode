@@ -30,6 +30,27 @@ final class SubmissionOutputValidator {
             "generate-parentheses",
             "restore-ip-addresses");
 
+    private static final Set<String> UNORDERED_2D_SLUGS = Set.of(
+            "group-anagrams",
+            "3sum",
+            "4sum",
+            "subsets",
+            "subsets-ii",
+            "combination-sum",
+            "combination-sum-ii",
+            "combinations",
+            "permutations",
+            "permutations-ii",
+            "palindrome-partitioning",
+            "n-queens",
+            "accounts-merge",
+            "pacific-atlantic-water-flow",
+            "critical-connections-in-a-network",
+            "k-closest-points-to-origin",
+            "find-k-pairs-with-smallest-sums",
+            "word-ladder-ii",
+            "all-paths-from-source-to-target");
+
     private SubmissionOutputValidator() {
     }
 
@@ -38,14 +59,14 @@ final class SubmissionOutputValidator {
     }
 
     static boolean isOutputMatched(String problemSlug, String inputData, String actual, String expected) {
-        if (isStandardMatch(actual, expected)) {
+        String slug = problemSlug != null ? problemSlug.toLowerCase().trim() : "";
+        boolean allowUnordered2D = slug.isEmpty() || UNORDERED_2D_SLUGS.contains(slug);
+        if (isStandardMatch(actual, expected, allowUnordered2D)) {
             return true;
         }
-        if (problemSlug == null || problemSlug.isBlank()) {
+        if (slug.isEmpty()) {
             return false;
         }
-
-        String slug = problemSlug.toLowerCase().trim();
 
         if (UNORDERED_1D_SLUGS.contains(slug) && isUnordered1DMatch(actual, expected)) {
             return true;
@@ -67,49 +88,125 @@ final class SubmissionOutputValidator {
         };
     }
 
-    private static boolean isStandardMatch(String actual, String expected) {
+    private static String normalizeStructured(String s) {
+        StringBuilder sb = new StringBuilder(s.length());
+        char quote = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (quote != 0) {
+                if (c == '\\' && i + 1 < s.length()) {
+                    sb.append(c).append(s.charAt(++i));
+                    continue;
+                }
+                if (c == quote) {
+                    quote = 0;
+                }
+                sb.append(c);
+            } else {
+                if (c == '"' || c == '\'') {
+                    quote = c;
+                    sb.append(c);
+                } else if (!Character.isWhitespace(c)) {
+                    sb.append(c);
+                }
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String replaceTupleParensOutsideQuotes(String s) {
+        StringBuilder sb = new StringBuilder(s.length());
+        char quote = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (quote != 0) {
+                if (c == '\\' && i + 1 < s.length()) {
+                    sb.append(c).append(s.charAt(++i));
+                    continue;
+                }
+                if (c == quote) {
+                    quote = 0;
+                }
+                sb.append(c);
+            } else {
+                if (c == '"' || c == '\'') {
+                    quote = c;
+                    sb.append(c);
+                } else if (c == '(') {
+                    sb.append('[');
+                } else if (c == ')') {
+                    sb.append(']');
+                } else {
+                    sb.append(c);
+                }
+            }
+        }
+        return sb.toString().replace(",]", "]");
+    }
+
+    private static String normalizeQuotes(String s) {
+        if (s.length() >= 2 && ((s.startsWith("\"") && s.endsWith("\"")) || (s.startsWith("'") && s.endsWith("'")))) {
+            return s.substring(1, s.length() - 1);
+        }
+        return s.replace('\'', '"');
+    }
+
+    private static boolean isStructured(String s) {
+        return (s.startsWith("[") && s.endsWith("]"))
+                || (s.startsWith("(") && s.endsWith(")"))
+                || (s.startsWith("{") && s.endsWith("}"));
+    }
+
+    private static boolean isStandardMatch(String actual, String expected, boolean allowUnordered2D) {
         String a = actual == null ? "" : actual.trim().replace("\r\n", "\n");
         String e = expected == null ? "" : expected.trim().replace("\r\n", "\n");
         if (a.equals(e)) {
             return true;
         }
-        String aNorm = a.replaceAll("\\s+", "").toLowerCase();
-        String eNorm = e.replaceAll("\\s+", "").toLowerCase();
-        if (aNorm.equals(eNorm)) {
+        String aLower = a.toLowerCase();
+        String eLower = e.toLowerCase();
+        if ((aLower.equals("true") || aLower.equals("false")) && aLower.equals(eLower)) {
             return true;
         }
-        if (EMPTY_EQUIVALENTS.contains(aNorm) && EMPTY_EQUIVALENTS.contains(eNorm)) {
+        if (EMPTY_EQUIVALENTS.contains(aLower.replaceAll("\\s+", ""))
+                && EMPTY_EQUIVALENTS.contains(eLower.replaceAll("\\s+", ""))) {
             return true;
         }
-        aNorm = aNorm.replace("none", "null").replace("(", "[").replace(")", "]").replace(",]", "]");
-        eNorm = eNorm.replace("none", "null").replace("(", "[").replace(")", "]").replace(",]", "]");
-        if (aNorm.equals(eNorm)) {
-            return true;
-        }
-        String aUnquoted = aNorm.replaceAll("[\"'`]", "");
-        String eUnquoted = eNorm.replaceAll("[\"'`]", "");
-        if (aUnquoted.equals(eUnquoted)) {
+        String aUnqPlain = normalizeQuotes(a);
+        String eUnqPlain = normalizeQuotes(e);
+        if (aUnqPlain.equals(eUnqPlain)) {
             return true;
         }
         try {
-            double da = Double.parseDouble(aUnquoted);
-            double de = Double.parseDouble(eUnquoted);
+            double da = Double.parseDouble(aUnqPlain);
+            double de = Double.parseDouble(eUnqPlain);
             if (Math.abs(da - de) < 1e-5) {
                 return true;
             }
         } catch (NumberFormatException ignored) {
         }
-        if (aUnquoted.startsWith("[[") && aUnquoted.endsWith("]]")
-                && eUnquoted.startsWith("[[") && eUnquoted.endsWith("]]")) {
-            if (canonicalizeNestedArray(aUnquoted).equals(canonicalizeNestedArray(eUnquoted))) {
+        if (!isStructured(a) && !isStructured(e)) {
+            return false;
+        }
+        String aNorm = replaceTupleParensOutsideQuotes(normalizeStructured(a))
+                .replace("None", "null").replace("True", "true").replace("False", "false");
+        String eNorm = replaceTupleParensOutsideQuotes(normalizeStructured(e))
+                .replace("None", "null").replace("True", "true").replace("False", "false");
+        if (aNorm.equals(eNorm) || aNorm.replace('\'', '"').equals(eNorm.replace('\'', '"'))) {
+            return true;
+        }
+        if (allowUnordered2D && aNorm.startsWith("[[") && aNorm.endsWith("]]")
+                && eNorm.startsWith("[[") && eNorm.endsWith("]]")) {
+            if (canonicalizeNestedArray(aNorm.replace('\'', '"'))
+                    .equals(canonicalizeNestedArray(eNorm.replace('\'', '"')))) {
                 return true;
             }
         }
-        if (aUnquoted.startsWith("[") && aUnquoted.endsWith("]")
-                && eUnquoted.startsWith("[") && eUnquoted.endsWith("]")
-                && !aUnquoted.startsWith("[[") && !eUnquoted.startsWith("[[")) {
-            String[] aItems = aUnquoted.substring(1, aUnquoted.length() - 1).split(",");
-            String[] eItems = eUnquoted.substring(1, eUnquoted.length() - 1).split(",");
+        if (aNorm.startsWith("[") && aNorm.endsWith("]")
+                && eNorm.startsWith("[") && eNorm.endsWith("]")
+                && !aNorm.startsWith("[[") && !eNorm.startsWith("[[")) {
+            String[] aItems = aNorm.substring(1, aNorm.length() - 1).split(",");
+            String[] eItems = eNorm.substring(1, eNorm.length() - 1).split(",");
             if (aItems.length == eItems.length && aItems.length > 0) {
                 boolean allFloatEqual = true;
                 for (int i = 0; i < aItems.length; i++) {
@@ -464,14 +561,143 @@ final class SubmissionOutputValidator {
         if (inputData == null || inputData.isBlank()) {
             return map;
         }
-        String[] parts = inputData.trim().split("(?:,|\\r?\\n)\\s*(?=[a-zA-Z_][a-zA-Z0-9_]*\\s*=)");
+        String trimmed = inputData.trim();
+        if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+            String inner = trimmed.substring(1, trimmed.length() - 1).trim();
+            List<String> entries = splitTopLevel(inner, ',');
+            for (String entry : entries) {
+                int colon = findTopLevelChar(entry, ':');
+                if (colon != -1) {
+                    String k = normalizeQuotes(entry.substring(0, colon).trim());
+                    String v = entry.substring(colon + 1).trim();
+                    map.put(k, v);
+                }
+            }
+            if (!map.isEmpty()) {
+                return map;
+            }
+        }
+        List<String> parts = splitKeyValueAssignments(trimmed);
         for (String p : parts) {
-            int eq = p.indexOf('=');
+            int eq = findTopLevelChar(p, '=');
             if (eq != -1) {
-                map.put(p.substring(0, eq).trim(), p.substring(eq + 1).trim());
+                String k = p.substring(0, eq).trim();
+                if (k.matches("[a-zA-Z_][a-zA-Z0-9_]*")) {
+                    map.put(k, p.substring(eq + 1).trim());
+                }
+            }
+        }
+        if (map.isEmpty()) {
+            String[] lines = trimmed.split("\\r?\\n");
+            int idx = 0;
+            for (String line : lines) {
+                String l = line.trim();
+                if (!l.isEmpty()) {
+                    map.put("_arg" + (idx++), l);
+                }
             }
         }
         return map;
+    }
+
+    private static List<String> splitTopLevel(String s, char sep) {
+        List<String> out = new ArrayList<>();
+        int depth = 0;
+        char quote = 0;
+        StringBuilder cur = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (quote != 0) {
+                cur.append(c);
+                if (c == '\\' && i + 1 < s.length()) {
+                    cur.append(s.charAt(++i));
+                } else if (c == quote) {
+                    quote = 0;
+                }
+            } else {
+                if (c == '"' || c == '\'') {
+                    quote = c;
+                    cur.append(c);
+                } else if (c == '[' || c == '{' || c == '(') {
+                    depth++;
+                    cur.append(c);
+                } else if (c == ']' || c == '}' || c == ')') {
+                    depth = Math.max(0, depth - 1);
+                    cur.append(c);
+                } else if (c == sep && depth == 0) {
+                    out.add(cur.toString().trim());
+                    cur.setLength(0);
+                } else {
+                    cur.append(c);
+                }
+            }
+        }
+        if (!cur.isEmpty()) {
+            out.add(cur.toString().trim());
+        }
+        return out;
+    }
+
+    private static List<String> splitKeyValueAssignments(String s) {
+        List<String> out = new ArrayList<>();
+        int depth = 0;
+        char quote = 0;
+        int start = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (quote != 0) {
+                if (c == '\\' && i + 1 < s.length()) {
+                    i++;
+                } else if (c == quote) {
+                    quote = 0;
+                }
+            } else {
+                if (c == '"' || c == '\'') {
+                    quote = c;
+                } else if (c == '[' || c == '{' || c == '(') {
+                    depth++;
+                } else if (c == ']' || c == '}' || c == ')') {
+                    depth = Math.max(0, depth - 1);
+                } else if ((c == ',' || c == '\n') && depth == 0) {
+                    String rest = s.substring(i + 1).trim();
+                    if (rest.matches("(?s)^[a-zA-Z_][a-zA-Z0-9_]*\\s*=.*")) {
+                        out.add(s.substring(start, i).trim());
+                        start = i + 1;
+                    }
+                }
+            }
+        }
+        String tail = s.substring(start).trim();
+        if (!tail.isEmpty()) {
+            out.add(tail);
+        }
+        return out;
+    }
+
+    private static int findTopLevelChar(String s, char target) {
+        int depth = 0;
+        char quote = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (quote != 0) {
+                if (c == '\\' && i + 1 < s.length()) {
+                    i++;
+                } else if (c == quote) {
+                    quote = 0;
+                }
+            } else {
+                if (c == '"' || c == '\'') {
+                    quote = c;
+                } else if (c == '[' || c == '{' || c == '(') {
+                    depth++;
+                } else if (c == ']' || c == '}' || c == ')') {
+                    depth = Math.max(0, depth - 1);
+                } else if (c == target && depth == 0) {
+                    return i;
+                }
+            }
+        }
+        return -1;
     }
 
     private static String firstVal(Map<String, String> map) {

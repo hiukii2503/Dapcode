@@ -1,5 +1,6 @@
 package com.dapcode.backend_core.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -27,6 +28,9 @@ public class SecurityConfig {
         private final JwtAuthenticationFilter jwtAuthenticationFilter;
         private final OAuth2AuthenticationSuccessHandler oauth2AuthenticationSuccessHandler;
 
+        @Value("${app.swagger.public:false}")
+        private boolean swaggerPublic;
+
         @Bean
         public PasswordEncoder passwordEncoder() {
                 return new BCryptPasswordEncoder();
@@ -38,25 +42,27 @@ public class SecurityConfig {
                                 .cors(Customizer.withDefaults())
                                 .csrf(AbstractHttpConfigurer::disable)
                                 .sessionManagement(session -> session
-                                                .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                                                .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
                                 .exceptionHandling(ex -> ex
                                                 .authenticationEntryPoint(
                                                                 new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
-                                .authorizeHttpRequests(auth -> auth.requestMatchers("/api/v1/auth/**").permitAll()
-                                                .requestMatchers(HttpMethod.GET, "/api/v1/problems/**").permitAll()
-                                                .requestMatchers(HttpMethod.GET, "/api/v1/theories/**").permitAll()
-                                                .requestMatchers("/error").permitAll()
-                                                .requestMatchers("/v3/api-docs/**", "/swagger-ui/**",
-                                                                "/swagger-ui.html")
-                                                .permitAll()
-                                                .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
-                                                .requestMatchers(HttpMethod.GET, "/api/v1/submissions/**")
-                                                .authenticated()
-                                                .requestMatchers("/api/v1/users/me").authenticated()
-                                                .requestMatchers(HttpMethod.POST, "/api/v1/submissions/**")
-                                                .authenticated()
-                                                .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
-                                                .anyRequest().authenticated())
+                                .authorizeHttpRequests(auth -> {
+                                        auth.requestMatchers("/api/v1/auth/**").permitAll()
+                                                        .requestMatchers(HttpMethod.GET, "/api/v1/problems/**").permitAll()
+                                                        .requestMatchers(HttpMethod.GET, "/api/v1/theories/**").permitAll()
+                                                        .requestMatchers("/error").permitAll()
+                                                        .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll();
+                                        if (swaggerPublic) {
+                                                auth.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
+                                        } else {
+                                                auth.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").hasRole("ADMIN");
+                                        }
+                                        auth.requestMatchers(HttpMethod.GET, "/api/v1/submissions/**").authenticated()
+                                                        .requestMatchers("/api/v1/users/me").authenticated()
+                                                        .requestMatchers(HttpMethod.POST, "/api/v1/submissions/**").authenticated()
+                                                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+                                                        .anyRequest().authenticated();
+                                })
                                 .oauth2Login(oauth2 -> oauth2
                                                 .authorizationEndpoint(auth -> auth.baseUri("/oauth2/authorization"))
                                                 .redirectionEndpoint(red -> red.baseUri("/login/oauth2/code/*"))

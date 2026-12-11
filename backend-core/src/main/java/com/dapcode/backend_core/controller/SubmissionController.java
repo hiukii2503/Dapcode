@@ -12,10 +12,12 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.dapcode.backend_core.common.ApiResponse;
+import com.dapcode.backend_core.common.ErrorCode;
 import com.dapcode.backend_core.dto.submission.SubmissionDetailResponse;
 import com.dapcode.backend_core.dto.submission.SubmissionResponse;
 import com.dapcode.backend_core.dto.submission.SubmitCodeRequest;
 import com.dapcode.backend_core.entity.Users;
+import com.dapcode.backend_core.exception.AppException;
 import com.dapcode.backend_core.service.submission.SubmissionService;
 import org.springframework.http.MediaType;
 
@@ -34,12 +36,21 @@ public class SubmissionController {
     @PostMapping
     public ApiResponse<SubmissionResponse> submitCode(@AuthenticationPrincipal Users currUser,
             @Valid @RequestBody SubmitCodeRequest req) {
-        if (currUser != null) {
-            req.setUserId(currUser.getId());
+        if (currUser == null) {
+            throw new AppException(ErrorCode.UNAUTHENTICATED);
         }
-        SubmissionResponse res = submissionService.submitAndEvaluate(req);
-        return ApiResponse.success(res);
+        req.setUserId(currUser.getId());
+        return ApiResponse.success(submissionService.submitAndEvaluate(req));
+    }
 
+    @PostMapping("/run")
+    public ApiResponse<SubmissionResponse> runCode(@AuthenticationPrincipal Users currUser,
+            @Valid @RequestBody SubmitCodeRequest req) {
+        if (currUser == null) {
+            throw new AppException(ErrorCode.UNAUTHENTICATED);
+        }
+        req.setUserId(currUser.getId());
+        return ApiResponse.success(submissionService.runCode(req));
     }
 
     @GetMapping("/{id}")

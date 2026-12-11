@@ -266,6 +266,7 @@ public class SubmissionDAOImpl implements SubmissionDAO {
                 SET status = ?, total_runtime_ms = ?, max_memory_kb = ?
                 WHERE id = ?
                 """;
+        boolean updated = false;
         try (Connection conn = DBContext.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, status);
@@ -281,14 +282,11 @@ public class SubmissionDAOImpl implements SubmissionDAO {
             }
             ps.setObject(4, id);
 
-            int affected = ps.executeUpdate();
-            if (affected > 0) {
-                return findById(id).orElse(null);
-            }
+            updated = ps.executeUpdate() > 0;
         } catch (SQLException e) {
             log.error("Lỗi khi updateStatusAndMetrics submission qua JDBC: {}", e.getMessage());
         }
-        return null;
+        return updated ? findById(id).orElse(null) : null;
     }
 
     @Override

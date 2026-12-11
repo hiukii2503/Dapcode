@@ -36,6 +36,12 @@ public class Judge0Response {
             if (str.indexOf('\uFFFD') != -1) {
                 return val;
             }
+            for (int i = 0; i < str.length(); i++) {
+                char c = str.charAt(i);
+                if (c < 0x20 && c != '\t' && c != '\n' && c != '\r') {
+                    return val;
+                }
+            }
             return str;
         } catch (Exception e) {
             return val;

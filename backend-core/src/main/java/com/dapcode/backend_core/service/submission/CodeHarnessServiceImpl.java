@@ -115,7 +115,7 @@ public class CodeHarnessServiceImpl implements CodeHarnessService {
                 return true;
             }
         }
-        return !Pattern.compile("\\bclass\\s+(?:Solution|Codec)\\b").matcher(stripComments(code)).find();
+        return !Pattern.compile("\\b(?:class|struct)\\s+(?:Solution|Codec)\\b").matcher(stripComments(code)).find();
     }
 
     @Override
@@ -137,20 +137,22 @@ public class CodeHarnessServiceImpl implements CodeHarnessService {
         if (rawSourceCode == null || rawSourceCode.isBlank()) {
             return false;
         }
+        String uncommented = stripComments(rawSourceCode);
         return switch (languageId) {
-            case 71 -> !rawSourceCode.contains("__main__");
-            case 54 -> !rawSourceCode.contains("int main");
-            case 62 -> !rawSourceCode.contains("public static void main");
+            case 71 -> !uncommented.contains("__main__");
+            case 54 -> !Pattern.compile("\\b(?:int|signed)\\s+main\\s*\\(").matcher(uncommented).find();
+            case 62 -> !uncommented.contains("public static void main");
             default -> false;
         };
     }
 
     private String wrapPython(String slug, String code) {
-        if (code.contains("__main__")) {
+        if (stripComments(code).contains("__main__")) {
             return code;
         }
         String cleanSlug = slug != null ? slug.toLowerCase().trim() : "";
-        String uncommented = stripComments(code);
+        String sanitizedCode = code.replaceAll("(?m)^\\s*from\\s+__future__\\s+import\\s+.*$", "");
+        String uncommented = stripComments(sanitizedCode);
 
         String prefix = """
 from __future__ import annotations
@@ -161,7 +163,6 @@ from collections import *
 from bisect import *
 from math import *
 from heapq import *
-from operator import *
 import collections
 import heapq
 import math
@@ -433,22 +434,25 @@ def _dapcode_run_one(_raw_input):
 
     _lines = [_l.strip() for _l in _raw_input.split('\\n') if _l.strip()]
     if len(_lines) >= 2 and _lines[0].startswith('[') and _lines[1].startswith('['):
+        _commands = None
+        _args_list = None
+        _cls = None
         try:
             _commands = json.loads(_lines[0])
             _args_list = json.loads(_lines[1])
-            _cls_name = _commands[0]
-            _cls = globals().get(_cls_name)
-            if _cls:
-                _obj = _cls(*_args_list[0])
-                _results = [None]
-                for _cmd, _m_args in zip(_commands[1:], _args_list[1:]):
-                    _fn = getattr(_obj, _cmd)
-                    _res = _fn(*_m_args)
-                    _results.append(_res)
-                print(json.dumps(_results))
-                return
+            if isinstance(_commands, list) and _commands and isinstance(_commands[0], str):
+                _cls = globals().get(_commands[0])
         except Exception:
-            pass
+            _cls = None
+        if _cls:
+            _obj = _cls(*_args_list[0])
+            _results = [None]
+            for _cmd, _m_args in zip(_commands[1:], _args_list[1:]):
+                _fn = getattr(_obj, _cmd)
+                _res = _fn(*_m_args)
+                _results.append(_res)
+            print(json.dumps(_results))
+            return
 
     _scope = {}
     if _raw_input.startswith('{') and _raw_input.endswith('}'):
@@ -506,9 +510,20 @@ def _dapcode_run_one(_raw_input):
         return
 
     _sol = Solution()
-    _methods = [_name for _name, _fn in inspect.getmembers(_sol, predicate=inspect.ismethod) if not _name.startswith('_')]
-    if _methods:
-        _target_method = getattr(_sol, _methods[0])
+    _helper_names = {'dfs', 'bfs', 'helper', 'backtrack', 'check', 'valid', 'is_valid', 'build', 'merge', 'partition', 'swap', 'find', 'union'}
+    _defined_methods = [_k for _k, _v in Solution.__dict__.items() if not _k.startswith('_') and callable(_v)]
+    if not _defined_methods:
+        _defined_methods = [_name for _name, _fn in inspect.getmembers(_sol, predicate=inspect.ismethod) if not _name.startswith('_')]
+    _primary_methods = [_m for _m in _defined_methods if _m.lower() not in _helper_names] or _defined_methods
+    _chosen_name = _primary_methods[0] if _primary_methods else None
+    if _primary_methods and _scope:
+        for _m in _primary_methods:
+            _m_params = list(inspect.signature(getattr(_sol, _m)).parameters.values())
+            if len(_m_params) == len(_scope) or any(_p.name in _scope for _p in _m_params):
+                _chosen_name = _m
+                break
+    if _chosen_name:
+        _target_method = getattr(_sol, _chosen_name)
         _sig = inspect.signature(_target_method)
         _params = list(_sig.parameters.values())
         _raw_args = []
@@ -573,6 +588,8 @@ def _dapcode_run_one(_raw_input):
 
 def _dapcode_main():
     import sys, io, time, traceback
+    from collections import deque
+    _perf = time.perf_counter
     _all = sys.stdin.read()
     _hdr = '<<<DAPCODE_BATCH_V1>>>'
     if not _all.startswith(_hdr):
@@ -587,28 +604,37 @@ def _dapcode_main():
         _body = _body[2:]
     elif _body.startswith('\\n'):
         _body = _body[1:]
-    _cases = _body.split('\\n<<<DAPCODE_CASE_SEP_9F3A>>>\\n')
+    _q = deque(_body.split('\\n<<<DAPCODE_CASE_SEP_9F3A>>>\\n'))
+    del _all, _body
     _real_out = sys.stdout
-    for _ci, _c_in in enumerate(_cases):
+    _real_dunder_out = sys.__stdout__
+    _ci = 0
+    while _q:
+        _c_in = _q.popleft()
         _buf = io.StringIO()
         sys.stdout = _buf
+        sys.__stdout__ = _buf
         _ok = True
         _err = ''
-        _t0 = time.perf_counter()
+        _t0 = _perf()
         try:
             _dapcode_run_one(_c_in.strip())
-        except Exception:
+        except KeyboardInterrupt:
+            raise
+        except BaseException:
             _ok = False
             _err = traceback.format_exc()
-        _ms = (time.perf_counter() - _t0) * 1000.0
+        _ms = (_perf() - _t0) * 1000.0
         sys.stdout = _real_out
+        sys.__stdout__ = _real_dunder_out
         _payload = (_buf.getvalue() if _ok else _err).rstrip('\\r\\n')
         _real_out.write(f"<<<DAPCODE_RES_START:{_ci}:{'OK' if _ok else 'ERR'}:{_ms:.3f}>>>\\n{_payload}\\n<<<DAPCODE_RES_END:{_ci}>>>\\n")
+        _ci += 1
 
 if __name__ == '__main__':
     _dapcode_main()
 """.replace("__SLUG__", cleanSlug.replace("\"", ""));
-        return prefix + nodeDef + "\n" + code + runner;
+        return prefix + nodeDef + "\n" + sanitizedCode + runner;
     }
 
     private String wrapCpp(String slug, String code) {
@@ -1911,18 +1937,20 @@ __CTOR____DISPATCH__        } else {
         String[] lines = code.split("\\r?\\n", -1);
         for (String line : lines) {
             String trimmed = line.trim();
-            if (trimmed.startsWith("package ") && trimmed.endsWith(";")) {
+            String noTrailingComment = trimmed.replaceAll("//.*$", "").trim();
+            if (noTrailingComment.startsWith("package ") && noTrailingComment.endsWith(";")) {
                 continue;
             }
-            if (trimmed.startsWith("import ") && trimmed.endsWith(";")) {
-                if (!trimmed.contains("javafx.util.Pair")) {
-                    imports.append(trimmed).append("\n");
+            if (noTrailingComment.startsWith("import ") && noTrailingComment.endsWith(";")) {
+                if (!noTrailingComment.contains("javafx.util.Pair")) {
+                    imports.append(noTrailingComment).append("\n");
                 }
                 continue;
             }
             body.append(line).append("\n");
         }
-        String sanitized = body.toString().replaceAll("\\bpublic\\s+class\\s+(?!Main\\b)", "class ");
+        String sanitized = body.toString()
+                .replaceAll("\\bpublic\\s+(class|interface|enum|record)\\s+(?!Main\\b)", "$1 ");
         return new SanitizedJava(imports.toString(), sanitized);
     }
 
@@ -2193,7 +2221,7 @@ public class Main {
             return digits.isEmpty() ? 0L : Long.parseLong(digits);
         }
         if (type == double.class || type == Double.class) {
-            String digits = s.replaceAll("[^0-9.-]", "");
+            String digits = s.replaceAll("[^0-9.eE+-]", "");
             return digits.isEmpty() ? 0.0 : Double.parseDouble(digits);
         }
         if (type == boolean.class || type == Boolean.class) {
@@ -2642,11 +2670,11 @@ __META_INIT__    }
                 if (eq != -1) {
                     String k = p.substring(0, eq).trim();
                     String v = p.substring(eq + 1).trim();
-                    if ("pick".equals(k)) {
+                    if ("pick".equals(k) && "guess-number-higher-or-lower".equals(SLUG)) {
                         try { GuessGame.PICK = Integer.parseInt(v.replaceAll("[^0-9-]", "")); } catch (Exception ignored) {}
                         continue;
                     }
-                    if ("pos".equals(k)) {
+                    if ("pos".equals(k) && SLUG.startsWith("linked-list-cycle")) {
                         try { POS_CYCLE = Integer.parseInt(v.replaceAll("[^0-9-]", "")); } catch (Exception ignored) {}
                         continue;
                     }
@@ -2856,18 +2884,32 @@ __META_INIT__    }
             return arr;
         }
         if (List.class.isAssignableFrom(type)) {
+            Type elemType = null;
+            if (genericType instanceof ParameterizedType pt && pt.getActualTypeArguments().length > 0) {
+                elemType = pt.getActualTypeArguments()[0];
+            }
             List<String> tokens = parseArrayTokens(s);
             if (!tokens.isEmpty() && tokens.get(0).trim().startsWith("[")) {
                 List<Object> outer = new ArrayList<>();
                 for (String row : tokens) {
-                    outer.add(parseArg(row, List.class, null));
+                    outer.add(parseArg(row, List.class, elemType));
                 }
                 return outer;
             }
             List<Object> list = new ArrayList<>();
             for (String t : tokens) {
                 t = t.trim();
-                if ((t.startsWith("\\"") && t.endsWith("\\"")) || (t.startsWith("'") && t.endsWith("'"))) {
+                if (elemType == String.class) {
+                    list.add(unquote(t));
+                } else if (elemType == Long.class) {
+                    list.add(Long.parseLong(t.replaceAll("[^0-9-]", "")));
+                } else if (elemType == Double.class) {
+                    list.add(Double.parseDouble(t.replaceAll("[^0-9.eE+-]", "")));
+                } else if (elemType == Boolean.class) {
+                    list.add(Boolean.parseBoolean(unquote(t)));
+                } else if (elemType == Integer.class) {
+                    list.add((int) Long.parseLong(t.replaceAll("[^0-9-]", "")));
+                } else if ((t.startsWith("\\"") && t.endsWith("\\"")) || (t.startsWith("'") && t.endsWith("'"))) {
                     list.add(unquote(t));
                 } else if (t.equalsIgnoreCase("true") || t.equalsIgnoreCase("false")) {
                     list.add(Boolean.parseBoolean(t));
@@ -3234,12 +3276,13 @@ import java.lang.reflect.*;
         if (header.isEmpty() || header.contains("class ") || header.contains("interface ") || header.contains("enum ")) {
             return null;
         }
-        int openParen = header.indexOf('(');
+        String cleanedHeader = header.replaceAll("@[A-Za-z_][A-Za-z0-9_.]*(?:\\([^)]*\\))?\\s*", "").trim();
+        int openParen = cleanedHeader.indexOf('(');
         if (openParen == -1) return null;
-        int closeParen = header.lastIndexOf(')');
+        int closeParen = cleanedHeader.lastIndexOf(')');
         if (closeParen == -1 || closeParen < openParen) return null;
-        String beforeParen = header.substring(0, openParen).trim();
-        String insideParen = header.substring(openParen + 1, closeParen).trim();
+        String beforeParen = cleanedHeader.substring(0, openParen).trim();
+        String insideParen = cleanedHeader.substring(openParen + 1, closeParen).trim();
         beforeParen = beforeParen.replaceAll("^(?:(?:public|private|protected|static|final|synchronized|abstract)\\s+)+", "").trim();
         if (beforeParen.equals("Solution")) return null;
         Matcher nm = Pattern.compile("^(.*?)\\b([A-Za-z_][A-Za-z0-9_]*)$").matcher(beforeParen);

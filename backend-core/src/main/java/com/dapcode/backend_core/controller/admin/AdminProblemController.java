@@ -25,6 +25,7 @@ import jakarta.validation.Valid;
 import java.util.UUID;
 
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 import lombok.RequiredArgsConstructor;
 
@@ -44,6 +45,11 @@ public class AdminProblemController {
         PageResponse<ProblemSummaryResponse> res = problemService.getAdminProblems(category, difficulty, search,
                 isPublished, pageable);
         return ApiResponse.success(res);
+    }
+
+    @GetMapping("/{id}")
+    public ApiResponse<ProblemDetailResponse> getProblemById(@PathVariable UUID id) {
+        return ApiResponse.success(problemService.getAdminProblemById(id));
     }
 
     @PostMapping
@@ -69,7 +75,7 @@ public class AdminProblemController {
     public ApiResponse<PageResponse<AdminProblemSubmissionResponse>> getProblemSubmissions(
             @PathVariable UUID problemId,
             @RequestParam(required = false) String status,
-            @PageableDefault(size = 10) Pageable pageable) {
+            @PageableDefault(size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
         return ApiResponse.success(problemService.getProblemSubmissions(problemId, status, pageable));
     }
 

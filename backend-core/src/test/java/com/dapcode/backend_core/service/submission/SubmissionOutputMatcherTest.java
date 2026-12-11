@@ -32,6 +32,10 @@ class SubmissionOutputMatcherTest {
         assertTrue(match("3.141592", "3.141598"));
         assertTrue(match("[[1,2],[3,4]]", "[[4,3],[2,1]]"));
         assertFalse(match("[1, 2]", "[1, 3]"));
+        assertFalse(match("blueisskythe", "blue is sky the"));
+        assertFalse(match("[\"[[]]\"]", "[\"(())\"]"));
+        assertFalse(SubmissionOutputValidator.isOutputMatched("rotate-image", "", "[[4,3],[2,1]]", "[[1,2],[3,4]]"));
+        assertTrue(SubmissionOutputValidator.isOutputMatched("group-anagrams", "", "[[\"tan\",\"nat\"],[\"bat\"]]", "[[\"bat\"],[\"nat\",\"tan\"]]"));
     }
 
     @Test

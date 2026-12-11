@@ -21,6 +21,8 @@ public interface ProblemService {
 
         ProblemDetailResponse getProblemBySlug(String slug);
 
+        ProblemDetailResponse getAdminProblemById(UUID id);
+
         ProblemDetailResponse createProblem(CreateProblemRequest req);
 
         ProblemDetailResponse updateProblem(UUID id, UpdateProblemRequest req);

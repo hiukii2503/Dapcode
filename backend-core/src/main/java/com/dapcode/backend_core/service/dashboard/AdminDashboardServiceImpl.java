@@ -54,9 +54,10 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
                                 ? Math.round(((double) acceptedSubmissions / totalSubmissions) * 1000.0) / 10.0
                                 : 0.0;
 
-                LocalDate today = LocalDate.now();
+                ZoneId dashboardZone = ZoneId.of("Asia/Ho_Chi_Minh");
+                LocalDate today = LocalDate.now(dashboardZone);
                 LocalDate sevenDaysAgoDate = today.minusDays(6);
-                Instant sevenDaysAgoInstant = sevenDaysAgoDate.atStartOfDay(ZoneId.systemDefault()).toInstant();
+                Instant sevenDaysAgoInstant = sevenDaysAgoDate.atStartOfDay(dashboardZone).toInstant();
 
                 List<DailySubmissionProjection> groupedCounts = submissionRepository
                                 .countSubmissionsGroupedByDate(sevenDaysAgoInstant);

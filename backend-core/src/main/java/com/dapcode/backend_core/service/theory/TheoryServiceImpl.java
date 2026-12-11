@@ -3,6 +3,7 @@ package com.dapcode.backend_core.service.theory;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -27,10 +28,13 @@ public class TheoryServiceImpl implements TheoryService {
 
     private final TheoryRepository theoryRepository;
 
+    private static final int MAX_SLUG_BASE_LENGTH = 248;
+
     private String toSlug(String input) {
-        if (input == null)
+        if (input == null) {
             return "";
-        return input.trim().toLowerCase()
+        }
+        String slug = input.trim().toLowerCase()
                 .replaceAll("[áàảãạăắằẳẵặâấầẩẫậ]", "a")
                 .replaceAll("[éèẻẽẹêếềểễệ]", "e")
                 .replaceAll("[íìỉĩị]", "i")
@@ -40,7 +44,12 @@ public class TheoryServiceImpl implements TheoryService {
                 .replaceAll("đ", "d")
                 .replaceAll("[^a-z0-9\\s-]", "")
                 .replaceAll("\\s+", "-")
-                .replaceAll("-+", "-");
+                .replaceAll("-+", "-")
+                .replaceAll("^-+|-+$", "");
+        if (slug.length() > MAX_SLUG_BASE_LENGTH) {
+            slug = slug.substring(0, MAX_SLUG_BASE_LENGTH).replaceAll("-+$", "");
+        }
+        return slug;
     }
 
     @Override
@@ -112,12 +121,13 @@ public class TheoryServiceImpl implements TheoryService {
 
     @Override
     @Transactional
+    @CacheEvict(value = "theories", allEntries = true)
     public Theories createTheory(CreateTheoryRequest req) {
-        String slug = req.getSlug();
-        if (slug == null || slug.isBlank()) {
-            slug = toSlug(req.getTitle());
-        } else {
-            slug = toSlug(slug);
+        String slug = (req.getSlug() == null || req.getSlug().isBlank())
+                ? toSlug(req.getTitle())
+                : toSlug(req.getSlug());
+        if (slug.isBlank()) {
+            slug = "theory-" + UUID.randomUUID().toString().substring(0, 8);
         }
 
         if (theoryRepository.existsBySlug(slug)) {
@@ -138,11 +148,12 @@ public class TheoryServiceImpl implements TheoryService {
 
     @Override
     @Transactional
+    @CacheEvict(value = "theories", allEntries = true)
     public Theories updateTheory(UUID id, UpdateTheoryRequest req) {
         Theories theory = theoryRepository.findById(id).orElseThrow(() -> new AppException(ErrorCode.THEORY_NOT_FOUND));
 
         theory.setTitle(req.getTitle().trim());
-        if (req.getCategory() != null) {
+        if (req.getCategory() != null && !req.getCategory().isBlank()) {
             theory.setCategory(req.getCategory().trim());
         }
         theory.setSummary(req.getSummary());
@@ -158,6 +169,7 @@ public class TheoryServiceImpl implements TheoryService {
 
     @Override
     @Transactional
+    @CacheEvict(value = "theories", allEntries = true)
     public void deleteTheory(UUID id) {
         Theories theory = theoryRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.THEORY_NOT_FOUND));

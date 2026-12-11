@@ -33,7 +33,6 @@ public interface TheoryRepository extends JpaRepository<Theories, UUID> {
                  OR LOWER(t.title) LIKE LOWER(CONCAT('%', cast(:search as String), '%'))
                  OR LOWER(COALESCE(t.summary, '')) LIKE LOWER(CONCAT('%', cast(:search as String), '%'))
                  OR LOWER(t.category) LIKE LOWER(CONCAT('%', cast(:search as String), '%')))
-          ORDER BY t.category ASC, t.orderIndex ASC
       """, countQuery = """
           SELECT COUNT(t) FROM Theories t
           WHERE t.isPublished = true

@@ -1,12 +1,7 @@
 package com.dapcode.backend_core.service.user;
 
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.data.domain.Page;
@@ -20,8 +15,6 @@ import com.dapcode.backend_core.dto.admin.AdminUserSolvedProblemResponse;
 import com.dapcode.backend_core.dto.admin.UpdateUserRoleRequest;
 import com.dapcode.backend_core.dto.admin.UpdateUserStatusRequest;
 import com.dapcode.backend_core.dto.common.PageResponse;
-import com.dapcode.backend_core.entity.Problem;
-import com.dapcode.backend_core.entity.Submission;
 import com.dapcode.backend_core.entity.Users;
 import com.dapcode.backend_core.exception.AppException;
 import com.dapcode.backend_core.repository.SubmissionRepository;
@@ -33,6 +26,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class AdminUserServiceImpl implements AdminUserService {
+    private static final Set<String> ALLOWED_ROLES = Set.of("ROLE_USER", "ROLE_ADMIN");
+
     private final UserRepository userRepository;
     private final SubmissionRepository submissionRepository;
 
@@ -100,12 +95,15 @@ public class AdminUserServiceImpl implements AdminUserService {
     public AdminUserResponse updateUserRole(UUID id, UpdateUserRoleRequest req, Users currentAdmin) {
         Users user = userRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
-        if (currentAdmin != null && currentAdmin.getId().equals(user.getId()) && !"ROLE_ADMIN".equals(req.getRole())) {
-            throw new AppException(ErrorCode.INVALID_REQUEST);
-        }
         String targetRole = req.getRole().trim().toUpperCase();
         if (!targetRole.startsWith("ROLE_")) {
             targetRole = "ROLE_" + targetRole;
+        }
+        if (!ALLOWED_ROLES.contains(targetRole)) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Vai trò không hợp lệ (chỉ hỗ trợ ROLE_USER hoặc ROLE_ADMIN)");
+        }
+        if (currentAdmin != null && currentAdmin.getId().equals(user.getId()) && !"ROLE_ADMIN".equals(targetRole)) {
+            throw new AppException(ErrorCode.INVALID_REQUEST);
         }
         user.setRole(targetRole);
         return mapToResponse(userRepository.save(user));
@@ -116,59 +114,6 @@ public class AdminUserServiceImpl implements AdminUserService {
         if (!userRepository.existsById(userId)) {
             throw new AppException(ErrorCode.USER_NOT_FOUND);
         }
-
-        List<Submission> submissions = submissionRepository.findByUserIdOrderByCreatedAtDesc(userId);
-
-        Map<UUID, List<Submission>> byProblem = new LinkedHashMap<>();
-        for (Submission s : submissions) {
-            if (s.getProblem() != null && s.getProblem().getId() != null) {
-                byProblem.computeIfAbsent(s.getProblem().getId(), k -> new ArrayList<>()).add(s);
-            }
-        }
-
-        return byProblem.values().stream()
-                .map(group -> {
-                    List<Submission> accepted = group.stream()
-                            .filter(s -> "ACCEPTED".equalsIgnoreCase(s.getStatus()))
-                            .toList();
-                    if (accepted.isEmpty()) {
-                        return null;
-                    }
-                    Problem prob = group.get(0).getProblem();
-                    Double bestRuntime = accepted.stream()
-                            .map(Submission::getTotalRuntimeMs)
-                            .filter(Objects::nonNull)
-                            .min(Double::compareTo)
-                            .orElse(null);
-                    Integer bestMemory = accepted.stream()
-                            .map(Submission::getMaxMemoryKb)
-                            .filter(Objects::nonNull)
-                            .min(Integer::compareTo)
-                            .orElse(null);
-                    Instant lastSolvedAt = accepted.stream()
-                            .map(Submission::getCreatedAt)
-                            .filter(Objects::nonNull)
-                            .max(Instant::compareTo)
-                            .orElse(null);
-
-                    return AdminUserSolvedProblemResponse.builder()
-                            .problemId(prob.getId())
-                            .slug(prob.getSlug())
-                            .title(prob.getTitle())
-                            .difficulty(prob.getDifficulty())
-                            .category(prob.getCategory())
-                            .totalAttempts(group.size())
-                            .acceptedAttempts(accepted.size())
-                            .bestRuntimeMs(bestRuntime)
-                            .bestMemoryKb(bestMemory)
-                            .lastSolvedAt(lastSolvedAt)
-                            .build();
-                })
-                .filter(Objects::nonNull)
-                .sorted(Comparator.comparing(
-                        AdminUserSolvedProblemResponse::getLastSolvedAt,
-                        Comparator.nullsLast(Comparator.reverseOrder())))
-                .toList();
+        return submissionRepository.findSolvedProblemsSummaryByUserId(userId);
     }
-
 }

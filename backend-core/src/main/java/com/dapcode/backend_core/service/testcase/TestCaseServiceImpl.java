@@ -54,8 +54,8 @@ public class TestCaseServiceImpl implements TestCaseService {
                 .orElseThrow(() -> new AppException(ErrorCode.PROBLEM_NOT_FOUND));
         List<TestCase> entities = req.getTestCases().stream().map(tc -> TestCase.builder()
                 .problem(problem)
-                .inputData(tc.getInputData().trim())
-                .expectedOutput(tc.getExpectedOutput().trim())
+                .inputData(tc.getInputData() != null ? tc.getInputData().trim() : "")
+                .expectedOutput(tc.getExpectedOutput() != null ? tc.getExpectedOutput() : "")
                 .isHidden(tc.isHidden())
                 .build()).toList();
         return testCaseRepository.saveAll(entities).stream().map(this::mapToResponse).toList();
@@ -69,8 +69,8 @@ public class TestCaseServiceImpl implements TestCaseService {
                 .orElseThrow(() -> new AppException(ErrorCode.PROBLEM_NOT_FOUND));
         TestCase testCase = TestCase.builder()
                 .problem(problem)
-                .inputData(req.getInputData().trim())
-                .expectedOutput(req.getExpectedOutput().trim())
+                .inputData(req.getInputData() != null ? req.getInputData().trim() : "")
+                .expectedOutput(req.getExpectedOutput() != null ? req.getExpectedOutput() : "")
                 .isHidden(req.isHidden())
                 .build();
         return mapToResponse(testCaseRepository.save(testCase));
@@ -91,8 +91,8 @@ public class TestCaseServiceImpl implements TestCaseService {
     public TestCaseResponse updateTestCase(UUID testCaseId, TestCaseRequest req) {
         TestCase testCase = testCaseRepository.findById(testCaseId)
                 .orElseThrow(() -> new AppException(ErrorCode.TEST_CASE_NOT_FOUND));
-        testCase.setInputData(req.getInputData().trim());
-        testCase.setExpectedOutput(req.getExpectedOutput().trim());
+        testCase.setInputData(req.getInputData() != null ? req.getInputData().trim() : "");
+        testCase.setExpectedOutput(req.getExpectedOutput() != null ? req.getExpectedOutput() : "");
         testCase.setHidden(req.isHidden());
         return mapToResponse(testCaseRepository.save(testCase));
     }

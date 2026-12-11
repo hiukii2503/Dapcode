@@ -248,12 +248,8 @@ class BatchExecutionTest {
                 .build();
 
         List<TestCase> cases = new ArrayList<>();
-        StringBuilder fakeBatchStdout = new StringBuilder();
         for (int i = 0; i < 15; i++) {
             cases.add(tc("s = \"ab\", t = \"ba\"", "True"));
-            fakeBatchStdout.append("<<<DAPCODE_RES_START:").append(i).append(":OK:1.250>>>\n")
-                    .append("True\n")
-                    .append("<<<DAPCODE_RES_END:").append(i).append(">>>\n");
         }
 
         UUID subId = UUID.randomUUID();
@@ -267,13 +263,28 @@ class BatchExecutionTest {
         when(subRepo.findById(subId)).thenAnswer(inv -> Optional.of(
                 Submission.builder().id(subId).problem(prob).status("PENDING").build()));
 
-        Judge0Response batchOk = new Judge0Response();
-        Judge0Response.Status okSt = new Judge0Response.Status();
-        okSt.setId(Judge0Status.ACCEPTED.getId());
-        batchOk.setStatus(okSt);
-        batchOk.setStdout(Base64.getEncoder().encodeToString(fakeBatchStdout.toString().getBytes(StandardCharsets.UTF_8)));
-        batchOk.setMemory(4096);
-        when(judge0.executeBatch(anyList())).thenReturn(List.of(batchOk));
+        when(judge0.executeBatch(anyList())).thenAnswer(inv -> {
+            List<Judge0SubmissionRequest> reqs = inv.getArgument(0);
+            String src = reqs.get(0).getSource_code();
+            java.util.regex.Matcher nm = java.util.regex.Pattern
+                    .compile("<<<DAPCODE_RES_START_([0-9a-f]+):").matcher(src);
+            assertTrue(nm.find(), "Batch source must contain random nonce");
+            String nonce = nm.group(1);
+
+            StringBuilder fakeBatchStdout = new StringBuilder();
+            for (int i = 0; i < 15; i++) {
+                fakeBatchStdout.append("<<<DAPCODE_RES_START_").append(nonce).append(":").append(i).append(":OK:1.250>>>\n")
+                        .append("True\n")
+                        .append("<<<DAPCODE_RES_END_").append(nonce).append(":").append(i).append(">>>\n");
+            }
+            Judge0Response batchOk = new Judge0Response();
+            Judge0Response.Status okSt = new Judge0Response.Status();
+            okSt.setId(Judge0Status.ACCEPTED.getId());
+            batchOk.setStatus(okSt);
+            batchOk.setStdout(Base64.getEncoder().encodeToString(fakeBatchStdout.toString().getBytes(StandardCharsets.UTF_8)));
+            batchOk.setMemory(4096);
+            return List.of(batchOk);
+        });
 
         SubmissionServiceImpl service = new SubmissionServiceImpl(
                 problemRepo, tcRepo, subRepo, userRepo, judge0, stream, harness);

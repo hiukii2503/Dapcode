@@ -23,15 +23,25 @@ public class Judge0Config {
     @Value("${judge0.read-timeout-ms:10000}")
     private int readTimeoutMs;
 
+    @Value("${judge0.auth-header:X-Auth-Token}")
+    private String authHeader;
+
+    @Value("${judge0.auth-token:}")
+    private String authToken;
+
     @Bean
     public RestClient judge0RestClient() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofMillis(connectionTimeoutMs));
         factory.setReadTimeout(Duration.ofMillis(readTimeoutMs));
 
-        return RestClient.builder()
+        RestClient.Builder builder = RestClient.builder()
                 .baseUrl(baseUrl)
-                .requestFactory(factory)
+                .requestFactory(factory);
+        if (authToken != null && !authToken.isBlank()) {
+            builder.defaultHeader(authHeader, authToken);
+        }
+        return builder
                 .requestInterceptor((req, body, execution) -> {
                     if (log.isDebugEnabled()) {
                         log.debug("Judge0 {} {} ({} bytes)", req.getMethod(), req.getURI(), body.length);

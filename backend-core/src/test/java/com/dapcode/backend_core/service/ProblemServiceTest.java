@@ -74,7 +74,6 @@ public class ProblemServiceTest {
 
         when(problemDAO.existsBySlug("two-sum")).thenReturn(false);
         when(problemDAO.insert(any(Problem.class))).thenReturn(sampleProblem);
-        when(problemDAO.findBySlug("two-sum")).thenReturn(Optional.of(sampleProblem));
         when(testCaseRepository.findByProblemIdAndIsHiddenFalse(sampleId)).thenReturn(Collections.emptyList());
 
         ProblemDetailResponse res = problemService.createProblem(req);
@@ -99,7 +98,6 @@ public class ProblemServiceTest {
 
         when(problemDAO.findById(sampleId)).thenReturn(Optional.of(sampleProblem));
         when(problemDAO.update(any(Problem.class))).thenReturn(sampleProblem);
-        when(problemDAO.findBySlug(sampleProblem.getSlug())).thenReturn(Optional.of(sampleProblem));
         when(testCaseRepository.findByProblemIdAndIsHiddenFalse(sampleId)).thenReturn(Collections.emptyList());
 
         ProblemDetailResponse res = problemService.updateProblem(sampleId, req);
@@ -111,6 +109,7 @@ public class ProblemServiceTest {
     @Test
     void testDeleteProblem_Success() {
         when(problemDAO.findById(sampleId)).thenReturn(Optional.of(sampleProblem));
+        when(problemDAO.delete(sampleId)).thenReturn(true);
 
         problemService.deleteProblem(sampleId);
 

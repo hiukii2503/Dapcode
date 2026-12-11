@@ -25,4 +25,12 @@ public interface ProblemDAO {
     List<Problem> findWithFilters(String category, String difficulty, String search, int page, int size);
 
     long countWithFilters(String category, String difficulty, String search);
+
+    default List<Problem> findWithFilters(String category, String difficulty, String search, Boolean isPublished, int page, int size) {
+        return findWithFilters(category, difficulty, search, page, size);
+    }
+
+    default long countWithFilters(String category, String difficulty, String search, Boolean isPublished) {
+        return countWithFilters(category, difficulty, search);
+    }
 }

@@ -2,6 +2,7 @@ package com.dapcode.backend_core.service.problem;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -9,10 +10,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.data.domain.Page;
 
 import com.dapcode.backend_core.common.ErrorCode;
 import com.dapcode.backend_core.dao.ProblemDAO;
@@ -36,6 +37,9 @@ import lombok.RequiredArgsConstructor;
 @Transactional(readOnly = true)
 public class ProblemServiceImpl implements ProblemService {
 
+        private static final Set<String> VALID_DIFFICULTIES = Set.of("EASY", "MEDIUM", "HARD");
+        private static final int MAX_SLUG_BASE_LENGTH = 93;
+
         private final ProblemDAO problemDAO;
         private final TestCaseRepository testCaseRepository;
         private final ObjectMapper objectMapper = new ObjectMapper();
@@ -48,17 +52,26 @@ public class ProblemServiceImpl implements ProblemService {
                         String difficulty,
                         String search,
                         Pageable pageable) {
+                return queryProblems(category, difficulty, search, Boolean.TRUE, pageable);
+        }
 
+        private PageResponse<ProblemSummaryResponse> queryProblems(
+                        String category,
+                        String difficulty,
+                        String search,
+                        Boolean isPublished,
+                        Pageable pageable) {
                 String cleanCategory = (category != null && !category.isBlank()) ? category.trim() : null;
                 String cleanDifficulty = (difficulty != null && !difficulty.isBlank()) ? difficulty.trim() : null;
                 String cleanSearch = (search != null && !search.isBlank()) ? search.trim() : null;
 
-                int page = pageable.getPageNumber();
-                int size = pageable.getPageSize() > 0 ? pageable.getPageSize() : 20;
+                int page = Math.max(pageable.getPageNumber(), 0);
+                int size = Math.min(Math.max(pageable.getPageSize() > 0 ? pageable.getPageSize() : 20, 1), 1000);
 
-                List<Problem> problems = problemDAO.findWithFilters(cleanCategory, cleanDifficulty, cleanSearch, page,
-                                size);
-                long totalElements = problemDAO.countWithFilters(cleanCategory, cleanDifficulty, cleanSearch);
+                List<Problem> problems = problemDAO.findWithFilters(
+                                cleanCategory, cleanDifficulty, cleanSearch, isPublished, page, size);
+                long totalElements = problemDAO.countWithFilters(
+                                cleanCategory, cleanDifficulty, cleanSearch, isPublished);
                 int totalPages = size > 0 ? (int) Math.ceil((double) totalElements / size) : 0;
 
                 List<ProblemSummaryResponse> content = problems.stream()
@@ -68,6 +81,7 @@ public class ProblemServiceImpl implements ProblemService {
                                                 .title(p.getTitle())
                                                 .difficulty(p.getDifficulty())
                                                 .category(p.getCategory())
+                                                .isPublished(p.isPublished())
                                                 .build())
                                 .toList();
 
@@ -82,12 +96,7 @@ public class ProblemServiceImpl implements ProblemService {
                                 .build();
         }
 
-        @Override
-        @Cacheable(value = "problem_detail", key = "#slug")
-        public ProblemDetailResponse getProblemBySlug(String slug) {
-                Problem problem = problemDAO.findBySlug(slug)
-                                .orElseThrow(() -> new AppException(ErrorCode.PROBLEM_NOT_FOUND));
-
+        private ProblemDetailResponse mapToDetailResponse(Problem problem) {
                 List<TestCase> publicTestCases = testCaseRepository.findByProblemIdAndIsHiddenFalse(problem.getId());
 
                 List<ProblemDetailResponse.PublicTestCaseDto> testCaseDtos = publicTestCases.stream()
@@ -119,14 +128,34 @@ public class ProblemServiceImpl implements ProblemService {
                                 .timeLimitMs(problem.getTimeLimitMs())
                                 .memoryLimitKb(problem.getMemoryLimitKb())
                                 .starterCode(starterCodeMap)
+                                .isPublished(problem.isPublished())
                                 .publicTestCases(testCaseDtos)
                                 .build();
         }
 
+        @Override
+        @Cacheable(value = "problem_detail", key = "#slug")
+        public ProblemDetailResponse getProblemBySlug(String slug) {
+                Problem problem = problemDAO.findBySlug(slug)
+                                .orElseThrow(() -> new AppException(ErrorCode.PROBLEM_NOT_FOUND));
+                if (!problem.isPublished()) {
+                        throw new AppException(ErrorCode.PROBLEM_NOT_FOUND);
+                }
+                return mapToDetailResponse(problem);
+        }
+
+        @Override
+        public ProblemDetailResponse getAdminProblemById(UUID id) {
+                Problem problem = problemDAO.findById(id)
+                                .orElseThrow(() -> new AppException(ErrorCode.PROBLEM_NOT_FOUND));
+                return mapToDetailResponse(problem);
+        }
+
         private String toSlug(String input) {
-                if (input == null)
+                if (input == null) {
                         return "";
-                return input.trim().toLowerCase()
+                }
+                String slug = input.trim().toLowerCase()
                                 .replaceAll("[áàảãạăắằẳẵặâấầẩẫậ]", "a")
                                 .replaceAll("[éèẻẽẹêếềểễệ]", "e")
                                 .replaceAll("[íìỉĩị]", "i")
@@ -136,33 +165,56 @@ public class ProblemServiceImpl implements ProblemService {
                                 .replaceAll("đ", "d")
                                 .replaceAll("[^a-z0-9\\s-]", "")
                                 .replaceAll("\\s+", "-")
-                                .replaceAll("-+", "-");
+                                .replaceAll("-+", "-")
+                                .replaceAll("^-+|-+$", "");
+                if (slug.length() > MAX_SLUG_BASE_LENGTH) {
+                        slug = slug.substring(0, MAX_SLUG_BASE_LENGTH).replaceAll("-+$", "");
+                }
+                return slug;
+        }
+
+        private String normalizeDifficulty(String raw) {
+                if (raw == null || raw.isBlank()) {
+                        throw new AppException(ErrorCode.INVALID_REQUEST, "Độ khó không được để trống");
+                }
+                String trimmed = raw.trim();
+                if (!VALID_DIFFICULTIES.contains(trimmed.toUpperCase())) {
+                        throw new AppException(ErrorCode.INVALID_REQUEST, "Độ khó chỉ hỗ trợ Easy, Medium hoặc Hard");
+                }
+                return trimmed;
         }
 
         @Override
         @Transactional
         @CacheEvict(value = { "problems", "problem_detail" }, allEntries = true)
         public ProblemDetailResponse createProblem(CreateProblemRequest req) {
-                String slug = req.getSlug();
-                if (slug == null || slug.isBlank()) {
-                        slug = toSlug(req.getTitle());
-                } else {
-                        slug = toSlug(slug);
+                String slug = (req.getSlug() == null || req.getSlug().isBlank())
+                                ? toSlug(req.getTitle())
+                                : toSlug(req.getSlug());
+                if (slug.isBlank()) {
+                        slug = "problem-" + UUID.randomUUID().toString().substring(0, 8);
                 }
 
                 if (problemDAO.existsBySlug(slug)) {
                         slug = slug + "-" + UUID.randomUUID().toString().substring(0, 6);
                 }
 
+                String cleanCategory = (req.getCategory() != null && !req.getCategory().isBlank())
+                                ? req.getCategory().trim()
+                                : null;
+                String cleanStarter = (req.getStarterCode() != null && !req.getStarterCode().isBlank())
+                                ? req.getStarterCode()
+                                : null;
+
                 Problem problem = Problem.builder()
                                 .title(req.getTitle().trim())
                                 .slug(slug)
-                                .difficulty(req.getDifficulty())
-                                .category(req.getCategory())
+                                .difficulty(normalizeDifficulty(req.getDifficulty()))
+                                .category(cleanCategory)
                                 .descriptionMarkdown(req.getDescriptionMarkdown())
                                 .timeLimitMs(req.getTimeLimitMs() > 0 ? req.getTimeLimitMs() : 2000)
                                 .memoryLimitKb(req.getMemoryLimitKb() > 0 ? req.getMemoryLimitKb() : 262144)
-                                .starterCode(req.getStarterCode())
+                                .starterCode(cleanStarter)
                                 .isPublished(req.isPublished())
                                 .build();
 
@@ -171,7 +223,7 @@ public class ProblemServiceImpl implements ProblemService {
                         throw new AppException(ErrorCode.UNCATEGORIZED_EXCEPTION);
                 }
 
-                return getProblemBySlug(inserted.getSlug());
+                return mapToDetailResponse(inserted);
         }
 
         @Override
@@ -182,10 +234,10 @@ public class ProblemServiceImpl implements ProblemService {
                                 .orElseThrow(() -> new AppException(ErrorCode.PROBLEM_NOT_FOUND));
 
                 problem.setTitle(req.getTitle().trim());
-                problem.setDifficulty(req.getDifficulty());
-                if (req.getCategory() != null) {
-                        problem.setCategory(req.getCategory());
-                }
+                problem.setDifficulty(normalizeDifficulty(req.getDifficulty()));
+                problem.setCategory((req.getCategory() != null && !req.getCategory().isBlank())
+                                ? req.getCategory().trim()
+                                : null);
                 problem.setDescriptionMarkdown(req.getDescriptionMarkdown());
                 if (req.getTimeLimitMs() != null && req.getTimeLimitMs() > 0) {
                         problem.setTimeLimitMs(req.getTimeLimitMs());
@@ -193,9 +245,9 @@ public class ProblemServiceImpl implements ProblemService {
                 if (req.getMemoryLimitKb() != null && req.getMemoryLimitKb() > 0) {
                         problem.setMemoryLimitKb(req.getMemoryLimitKb());
                 }
-                if (req.getStarterCode() != null) {
-                        problem.setStarterCode(req.getStarterCode());
-                }
+                problem.setStarterCode((req.getStarterCode() != null && !req.getStarterCode().isBlank())
+                                ? req.getStarterCode()
+                                : null);
                 if (req.getIsPublished() != null) {
                         problem.setPublished(req.getIsPublished());
                 }
@@ -203,7 +255,7 @@ public class ProblemServiceImpl implements ProblemService {
                 if (updated == null) {
                         throw new AppException(ErrorCode.UNCATEGORIZED_EXCEPTION);
                 }
-                return getProblemBySlug(updated.getSlug());
+                return mapToDetailResponse(updated);
         }
 
         @Override
@@ -212,7 +264,9 @@ public class ProblemServiceImpl implements ProblemService {
         public void deleteProblem(UUID id) {
                 Problem problem = problemDAO.findById(id)
                                 .orElseThrow(() -> new AppException(ErrorCode.PROBLEM_NOT_FOUND));
-                problemDAO.delete(problem.getId());
+                if (!problemDAO.delete(problem.getId())) {
+                        throw new AppException(ErrorCode.UNCATEGORIZED_EXCEPTION);
+                }
         }
 
         @Override
@@ -222,7 +276,7 @@ public class ProblemServiceImpl implements ProblemService {
                         String search,
                         Boolean isPublished,
                         Pageable pageable) {
-                return getProblems(category, difficulty, search, pageable);
+                return queryProblems(category, difficulty, search, isPublished, pageable);
         }
 
         @Override

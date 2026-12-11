@@ -11,6 +11,9 @@ spring:
       mail:
         smtp:
           auth: true
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
           starttls:
             enable: true
   security:
@@ -59,6 +62,8 @@ judge0:
   base-url: ${JUDGE0_BASE_URL:http://localhost:2358}
   connection-timeout-ms: 5000
   read-timeout-ms: 10000
+  auth-header: ${JUDGE0_AUTH_HEADER:X-Auth-Token}
+  auth-token: ${JUDGE0_AUTH_TOKEN:}
 
 jwt:
   secret: ${JWT_SECRET:dapcode-local-dev-jwt-secret-key-change-in-env-256bit}
@@ -71,5 +76,10 @@ app:
     username: ${ADMIN_DEFAULT_USERNAME:dapcode_admin}
     email: ${ADMIN_DEFAULT_EMAIL:admin@dapcode.io}
     password: ${ADMIN_DEFAULT_PASSWORD:admin123}
+    seed-enabled: ${ADMIN_SEED_ENABLED:true}
+  swagger:
+    public: ${SWAGGER_PUBLIC:false}
+  mail:
+    dev-log-otp: ${MAIL_DEV_LOG_OTP:false}
   oauth2:
     redirect-uri: ${OAUTH2_REDIRECT_URI:http://localhost:5173/auth/callback}

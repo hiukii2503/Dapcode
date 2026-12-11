@@ -30,47 +30,42 @@ public class AdminInitializer implements ApplicationRunner {
     @Value("${app.admin.password:admin123}")
     private String adminPassword;
 
+    @Value("${app.admin.seed-enabled:true}")
+    private boolean seedEnabled;
+
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        Users admin = userRepository.findByEmail(adminEmail)
-                .or(() -> userRepository.findByUsername(adminUsername))
+        if (!seedEnabled || adminEmail == null || adminEmail.isBlank() || adminPassword == null || adminPassword.isBlank()) {
+            return;
+        }
+
+        String normalizedEmail = adminEmail.trim().toLowerCase();
+        String normalizedUsername = adminUsername.trim();
+
+        Users admin = userRepository.findByEmail(normalizedEmail)
+                .or(() -> userRepository.findByUsername(normalizedUsername))
                 .orElse(null);
 
         if (admin == null) {
-            log.info("[AdminInitializer] Admin account not found. Initializing root admin: {}", adminEmail);
             admin = Users.builder()
-                    .username(adminUsername)
-                    .email(adminEmail)
+                    .username(normalizedUsername)
+                    .email(normalizedEmail)
                     .passwordHash(passwordEncoder.encode(adminPassword))
                     .role("ROLE_ADMIN")
-                    .avatarUrl("https://api.dicebear.com/7.x/bottts/svg?seed=" + adminUsername)
+                    .avatarUrl("https://api.dicebear.com/7.x/bottts/svg?seed=" + normalizedUsername)
                     .xp(9999)
                     .streakCount(30)
                     .isActive(true)
                     .build();
             userRepository.save(admin);
-            log.info("[AdminInitializer] Root admin created successfully with BCrypt hashed password.");
-        } else {
-            boolean updated = false;
-
+            log.info("[AdminInitializer] Initialized root admin: {}", normalizedEmail);
+        } else if ("ROLE_ADMIN".equalsIgnoreCase(admin.getRole())) {
             if (admin.getPasswordHash() == null || admin.getPasswordHash().isBlank()
                     || !admin.getPasswordHash().startsWith("$2")) {
-                log.info("[AdminInitializer] Admin password hash is missing or not BCrypt. Hashing and updating password...");
                 admin.setPasswordHash(passwordEncoder.encode(adminPassword));
-                updated = true;
-            }
-
-            if (!"ROLE_ADMIN".equalsIgnoreCase(admin.getRole())) {
-                admin.setRole("ROLE_ADMIN");
-                updated = true;
-            }
-
-            if (updated) {
                 userRepository.save(admin);
-                log.info("[AdminInitializer] Admin account updated successfully.");
-            } else {
-                log.info("[AdminInitializer] Admin account is already configured: {}", admin.getEmail());
+                log.info("[AdminInitializer] Updated BCrypt password for admin: {}", admin.getEmail());
             }
         }
     }

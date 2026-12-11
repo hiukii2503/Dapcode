@@ -122,7 +122,12 @@ public class SubmissionServiceImpl implements SubmissionService {
     }
 
     private Problem findProblemBySlug(String slug) {
-        return problemRepository.findBySlug(slug).orElseThrow(() -> new AppException(ErrorCode.PROBLEM_NOT_FOUND));
+        Problem prob = problemRepository.findBySlug(slug)
+                .orElseThrow(() -> new AppException(ErrorCode.PROBLEM_NOT_FOUND));
+        if (!prob.isPublished()) {
+            throw new AppException(ErrorCode.PROBLEM_NOT_FOUND);
+        }
+        return prob;
     }
 
     private Users findUserById(UUID id) {
@@ -136,14 +141,19 @@ public class SubmissionServiceImpl implements SubmissionService {
         if (code == null || code.isBlank()) {
             return requestedId != null ? requestedId : 71;
         }
-        String clean = code.replaceAll("(?s)/\\*.*?\\*/", "")
-                .replaceAll("(?m)//.*$", "")
-                .replaceAll("(?m)#.*$", "");
+        String withoutStrings = code
+                .replaceAll("\"([^\"\\\\]|\\\\.)*\"", "\"\"")
+                .replaceAll("'([^'\\\\]|\\\\.)*'", "''");
+        String noSlashComments = withoutStrings
+                .replaceAll("(?s)/\\*.*?\\*/", "")
+                .replaceAll("(?m)//.*$", "");
+        boolean hasInclude = noSlashComments.contains("#include");
+        String clean = noSlashComments.replaceAll("(?m)#.*$", "");
         if (clean.contains("def ") && clean.contains("self") && !clean.contains("public:")
-                && !clean.contains("public ")) {
+                && !clean.contains("public ") && !hasInclude) {
             return 71;
         }
-        if (clean.contains("public:") || clean.contains("vector<") || clean.contains("#include")) {
+        if (hasInclude || clean.contains("public:") || clean.contains("vector<")) {
             return 54;
         }
         if (!clean.contains("public:") && (clean.contains("public class ") || clean.contains("public int")
@@ -192,6 +202,8 @@ public class SubmissionServiceImpl implements SubmissionService {
                     } else {
                         caseStatus = "WRONG_ANSWER";
                     }
+                } else if (jStatus == Judge0Status.IN_QUEUE || jStatus == Judge0Status.PROCESSING) {
+                    caseStatus = "INTERNAL_ERROR";
                 } else {
                     caseStatus = jStatus.name();
                 }
@@ -199,6 +211,15 @@ public class SubmissionServiceImpl implements SubmissionService {
 
             if (!"ACCEPTED".equals(caseStatus) && "ACCEPTED".equals(finalStatus)) {
                 finalStatus = caseStatus;
+            }
+
+            String errMes = null;
+            if (res != null) {
+                if (tc.isHidden()) {
+                    errMes = res.getCompile_output();
+                } else {
+                    errMes = res.getStderr() != null ? res.getStderr() : res.getCompile_output();
+                }
             }
 
             TestCaseResult tcResult = TestCaseResult.builder()
@@ -211,20 +232,22 @@ public class SubmissionServiceImpl implements SubmissionService {
                     .expectedOutput(tc.isHidden() ? null : tc.getExpectedOutput())
                     .actualOutput(tc.isHidden() ? null
                             : (res != null ? (res.getStdout() != null ? res.getStdout() : "") : null))
-                    .errMes(res != null ? (res.getStderr() != null ? res.getStderr() : res.getCompile_output()) : null)
+                    .errMes(errMes)
                     .build();
             testCaseResults.add(tcResult);
 
-            SubmissionProgressEvent progressEvent = SubmissionProgressEvent.builder().submissionId(submissionId)
-                    .currentTest(i + 1)
-                    .totalTests(testCases.size())
-                    .status(caseStatus)
-                    .runtimeMs(timeMs)
-                    .memoryKb(memKb)
-                    .message("Test case " + (i + 1) + "/" + testCases.size() + ": " + caseStatus)
-                    .build();
+            if (submissionId != null) {
+                SubmissionProgressEvent progressEvent = SubmissionProgressEvent.builder().submissionId(submissionId)
+                        .currentTest(i + 1)
+                        .totalTests(testCases.size())
+                        .status(caseStatus)
+                        .runtimeMs(timeMs)
+                        .memoryKb(memKb)
+                        .message("Test case " + (i + 1) + "/" + testCases.size() + ": " + caseStatus)
+                        .build();
 
-            streamManager.sendProgress(submissionId, progressEvent);
+                streamManager.sendProgress(submissionId, progressEvent);
+            }
         }
 
         return new EvaluationSummary(finalStatus, totalRuntimeMs, maxMemoryKb, passedCount, testCaseResults);
@@ -232,6 +255,8 @@ public class SubmissionServiceImpl implements SubmissionService {
 
     private List<Judge0Response> executePerCase(Problem prob, List<TestCase> testCases, int resolvedLanguageId,
             String preparedCode) {
+        double perCaseLimitSec = prob.getTimeLimitMs() / 1000.0;
+        double wallLimitSec = Math.min(20.0, Math.max(perCaseLimitSec + 3.0, 5.0));
         List<Judge0SubmissionRequest> requests = testCases.stream()
                 .map(tc -> Judge0SubmissionRequest.builder()
                         .language_id(resolvedLanguageId)
@@ -239,13 +264,15 @@ public class SubmissionServiceImpl implements SubmissionService {
                         .source_code(preparedCode)
                         .stdin(tc.getInputData())
                         .expected_output(tc.getExpectedOutput())
-                        .cpu_time_limit(prob.getTimeLimitMs() / 1000.0)
+                        .cpu_time_limit(perCaseLimitSec)
+                        .wall_time_limit(wallLimitSec)
                         .memory_limit(resolvedLanguageId == 62
                                 ? Math.max(prob.getMemoryLimitKb(), 1048576)
                                 : prob.getMemoryLimitKb())
                         .build())
                 .toList();
-        return judge0Client.executeBatch(requests);
+        List<Judge0Response> res = judge0Client.executeBatch(requests);
+        return res != null ? res : Collections.emptyList();
     }
 
     private List<Judge0Response> executeWithSingleCompileOptimization(
@@ -260,20 +287,24 @@ public class SubmissionServiceImpl implements SubmissionService {
 
         double perCaseLimitSec = prob.getTimeLimitMs() / 1000.0;
         double batchCpuLimitSec = Math.min(10.0, Math.max(2.0, perCaseLimitSec * Math.min(testCases.size(), 5)));
+        double batchWallLimitSec = Math.min(20.0, Math.max(batchCpuLimitSec + 5.0, 15.0));
+        String nonce = BatchExecutionProtocol.generateNonce();
+        String noncedCode = BatchExecutionProtocol.applyNonce(preparedCode, nonce);
 
         Judge0SubmissionRequest batchReq = Judge0SubmissionRequest.builder()
                 .language_id(resolvedLanguageId)
                 .compiler_options(resolvedLanguageId == 54 ? "-std=c++17" : null)
-                .source_code(preparedCode)
+                .source_code(noncedCode)
                 .stdin(BatchExecutionProtocol.encodeBatchInput(testCases))
                 .cpu_time_limit(batchCpuLimitSec)
+                .wall_time_limit(batchWallLimitSec)
                 .memory_limit(resolvedLanguageId == 62
                         ? Math.max(prob.getMemoryLimitKb(), 1048576)
                         : prob.getMemoryLimitKb())
                 .build();
 
         List<Judge0Response> batchList = judge0Client.executeBatch(List.of(batchReq));
-        if (batchList != null && !batchList.isEmpty()) {
+        if (batchList != null && !batchList.isEmpty() && batchList.get(0) != null) {
             Judge0Response batchRes = batchList.get(0);
             Judge0Status jStatus = batchRes.getJudge0Status();
 
@@ -283,7 +314,7 @@ public class SubmissionServiceImpl implements SubmissionService {
 
             if (jStatus == Judge0Status.ACCEPTED || jStatus == Judge0Status.WRONG_ANSWER) {
                 List<BatchExecutionProtocol.CaseOutcome> outcomes = BatchExecutionProtocol.parseBatchOutput(
-                        batchRes.getStdout(), testCases.size());
+                        batchRes.getStdout(), testCases.size(), nonce);
                 if (outcomes != null) {
                     List<Judge0Response> syntheticResponses = new ArrayList<>(outcomes.size());
                     for (BatchExecutionProtocol.CaseOutcome outcome : outcomes) {
@@ -326,6 +357,48 @@ public class SubmissionServiceImpl implements SubmissionService {
     }
 
     @Override
+    public SubmissionResponse runCode(SubmitCodeRequest request) {
+        record RunSetup(Problem problem, List<TestCase> publicCases, int resolvedLanguageId) {
+        }
+        RunSetup setup = executeInTransaction(() -> {
+            Problem prob = findProblemBySlug(request.getProblemSlug());
+            List<TestCase> publicCases = testCaseRepository.findByProblemIdAndIsHiddenFalse(prob.getId());
+            if (publicCases.isEmpty()) {
+                throw new AppException(ErrorCode.TEST_CASE_NOT_FOUND);
+            }
+            int resolvedLanguageId = resolveLanguageId(request.getLanguageId(), request.getSourceCode());
+            return new RunSetup(prob, publicCases, resolvedLanguageId);
+        });
+
+        String preparedCode = codeHarnessService.prepareSourceCode(
+                setup.problem().getSlug(),
+                setup.resolvedLanguageId(),
+                request.getSourceCode());
+
+        List<Judge0Response> judge0Responses = executeWithSingleCompileOptimization(
+                setup.problem(),
+                setup.publicCases(),
+                setup.resolvedLanguageId(),
+                request.getSourceCode(),
+                preparedCode);
+
+        EvaluationSummary summary = evalutateResults(
+                setup.problem().getSlug(), setup.publicCases(), judge0Responses, null);
+
+        return SubmissionResponse.builder()
+                .submissionId(null)
+                .slug(setup.problem().getSlug())
+                .status(summary.finalStatus())
+                .totalRuntimeMs((int) Math.round(summary.totalRuntimeMs()))
+                .maxMemoryKb(summary.maxMemoryKb())
+                .passedTestCases(summary.passedCount())
+                .xpEarned(0)
+                .currentStreak(0)
+                .testCaseResults(summary.testCaseResults())
+                .build();
+    }
+
+    @Override
     public SubmissionResponse submitAndEvaluate(SubmitCodeRequest request) {
         SubmissionSetup setup = executeInTransaction(() -> {
             Problem prob = findProblemBySlug(request.getProblemSlug());
@@ -352,6 +425,7 @@ public class SubmissionServiceImpl implements SubmissionService {
         });
 
         EvaluationSummary summary;
+        FinalizationResult fin;
         try {
             String preparedCode = codeHarnessService.prepareSourceCode(
                     setup.problem().getSlug(),
@@ -367,6 +441,65 @@ public class SubmissionServiceImpl implements SubmissionService {
 
             summary = evalutateResults(setup.problem().getSlug(), setup.testCases(), judge0Responses,
                     setup.submissionId());
+
+            final EvaluationSummary finalSummary = summary;
+            fin = executeInTransaction(() -> {
+                int xpEarned = 0;
+                int currentStreak = 0;
+
+                if (request.getUserId() != null) {
+                    if ("ACCEPTED".equals(finalSummary.finalStatus())) {
+                        Users lockedUser = userRepository.findByIdForUpdate(request.getUserId())
+                                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+
+                        boolean daGiai = submissionRepository.existsByUserIdAndProblemIdAndStatus(
+                                lockedUser.getId(), setup.problem().getId(), "ACCEPTED");
+                        if (!daGiai) {
+                            xpEarned = switch (setup.problem().getDifficulty().toLowerCase()) {
+                                case "easy" -> 20;
+                                case "medium" -> 50;
+                                case "hard" -> 100;
+                                default -> 20;
+                            };
+                            lockedUser.setXp(lockedUser.getXp() + xpEarned);
+                        }
+
+                        ZoneId zone = ZoneId.of("Asia/Ho_Chi_Minh");
+                        LocalDate today = LocalDate.now(zone);
+                        var lastAcceptedOpt = submissionRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(
+                                lockedUser.getId(), "ACCEPTED");
+
+                        if (lastAcceptedOpt.isEmpty() || lastAcceptedOpt.get().getCreatedAt() == null) {
+                            lockedUser.setStreakCount(1);
+                        } else {
+                            LocalDate lastDate = lastAcceptedOpt.get().getCreatedAt().atZone(zone).toLocalDate();
+                            if (lastDate.equals(today)) {
+                                if (lockedUser.getStreakCount() <= 0) {
+                                    lockedUser.setStreakCount(1);
+                                }
+                            } else if (lastDate.equals(today.minusDays(1))) {
+                                lockedUser.setStreakCount(lockedUser.getStreakCount() + 1);
+                            } else {
+                                lockedUser.setStreakCount(1);
+                            }
+                        }
+                        userRepository.save(lockedUser);
+                        currentStreak = lockedUser.getStreakCount();
+                    } else {
+                        Users freshUser = findUserById(request.getUserId());
+                        currentStreak = freshUser != null ? freshUser.getStreakCount() : 0;
+                    }
+                }
+
+                Submission managedSubmission = submissionRepository.findById(setup.submissionId())
+                        .orElseThrow(() -> new AppException(ErrorCode.SUBMISSION_NOT_FOUND));
+                managedSubmission.setStatus(finalSummary.finalStatus());
+                managedSubmission.setTotalRuntimeMs(finalSummary.totalRuntimeMs());
+                managedSubmission.setMaxMemoryKb(finalSummary.maxMemoryKb());
+                submissionRepository.save(managedSubmission);
+
+                return new FinalizationResult(xpEarned, currentStreak);
+            });
         } catch (RuntimeException ex) {
             executeInTransaction(() -> {
                 submissionRepository.findById(setup.submissionId()).ifPresent(sub -> {
@@ -375,80 +508,22 @@ public class SubmissionServiceImpl implements SubmissionService {
                 });
                 return null;
             });
+            streamManager.sendError(setup.submissionId(), "Lỗi hệ thống khi chấm bài.");
             throw ex;
         }
-
-        final EvaluationSummary finalSummary = summary;
-        FinalizationResult fin = executeInTransaction(() -> {
-            int xpEarned = 0;
-            int currentStreak = 0;
-
-            if (request.getUserId() != null) {
-                if ("ACCEPTED".equals(finalSummary.finalStatus())) {
-                    Users lockedUser = userRepository.findByIdForUpdate(request.getUserId())
-                            .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
-
-                    boolean daGiai = submissionRepository.existsByUserIdAndProblemIdAndStatus(
-                            lockedUser.getId(), setup.problem().getId(), "ACCEPTED");
-                    if (!daGiai) {
-                        xpEarned = switch (setup.problem().getDifficulty().toLowerCase()) {
-                            case "easy" -> 20;
-                            case "medium" -> 50;
-                            case "hard" -> 100;
-                            default -> 20;
-                        };
-                        lockedUser.setXp(lockedUser.getXp() + xpEarned);
-                    }
-
-                    ZoneId zone = ZoneId.of("Asia/Ho_Chi_Minh");
-                    LocalDate today = LocalDate.now(zone);
-                    var lastAcceptedOpt = submissionRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(
-                            lockedUser.getId(), "ACCEPTED");
-
-                    if (lastAcceptedOpt.isEmpty() || lastAcceptedOpt.get().getCreatedAt() == null) {
-                        lockedUser.setStreakCount(1);
-                    } else {
-                        LocalDate lastDate = lastAcceptedOpt.get().getCreatedAt().atZone(zone).toLocalDate();
-                        if (lastDate.equals(today)) {
-                            if (lockedUser.getStreakCount() <= 0) {
-                                lockedUser.setStreakCount(1);
-                            }
-                        } else if (lastDate.equals(today.minusDays(1))) {
-                            lockedUser.setStreakCount(lockedUser.getStreakCount() + 1);
-                        } else {
-                            lockedUser.setStreakCount(1);
-                        }
-                    }
-                    userRepository.save(lockedUser);
-                    currentStreak = lockedUser.getStreakCount();
-                } else {
-                    Users freshUser = findUserById(request.getUserId());
-                    currentStreak = freshUser != null ? freshUser.getStreakCount() : 0;
-                }
-            }
-
-            Submission managedSubmission = submissionRepository.findById(setup.submissionId())
-                    .orElseThrow(() -> new AppException(ErrorCode.SUBMISSION_NOT_FOUND));
-            managedSubmission.setStatus(finalSummary.finalStatus());
-            managedSubmission.setTotalRuntimeMs(finalSummary.totalRuntimeMs());
-            managedSubmission.setMaxMemoryKb(finalSummary.maxMemoryKb());
-            submissionRepository.save(managedSubmission);
-
-            return new FinalizationResult(xpEarned, currentStreak);
-        });
 
         FinalizationResult safeFin = fin != null ? fin : new FinalizationResult(0, 0);
 
         SubmissionResponse response = SubmissionResponse.builder()
                 .submissionId(setup.submissionId())
                 .slug(setup.problem().getSlug())
-                .status(finalSummary.finalStatus())
-                .totalRuntimeMs((int) finalSummary.totalRuntimeMs())
-                .maxMemoryKb(finalSummary.maxMemoryKb())
-                .passedTestCases(finalSummary.passedCount())
+                .status(summary.finalStatus())
+                .totalRuntimeMs((int) Math.round(summary.totalRuntimeMs()))
+                .maxMemoryKb(summary.maxMemoryKb())
+                .passedTestCases(summary.passedCount())
                 .xpEarned(safeFin.xpEarned())
                 .currentStreak(safeFin.currentStreak())
-                .testCaseResults(finalSummary.testCaseResults())
+                .testCaseResults(summary.testCaseResults())
                 .build();
 
         streamManager.sendCompleted(setup.submissionId(), response);
@@ -457,17 +532,26 @@ public class SubmissionServiceImpl implements SubmissionService {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public SseEmitter subscribeStream(UUID submissionId, Users currUser) {
-        Submission submission = submissionRepository.findById(submissionId)
-                .orElseThrow(() -> new AppException(ErrorCode.SUBMISSION_NOT_FOUND));
-
-        verifySubmission(submission, currUser);
+        executeInTransaction(() -> {
+            Submission submission = submissionRepository.findById(submissionId)
+                    .orElseThrow(() -> new AppException(ErrorCode.SUBMISSION_NOT_FOUND));
+            verifySubmission(submission, currUser);
+            return null;
+        });
 
         SseEmitter emitter = streamManager.createEmitter(submissionId);
 
-        if (!"PENDING".equals(submission.getStatus())) {
-            streamManager.sendCompleted(submissionId, toDetailResponse(submission));
+        SubmissionDetailResponse completedDetail = executeInTransaction(() -> {
+            Submission fresh = submissionRepository.findById(submissionId).orElse(null);
+            if (fresh != null && !"PENDING".equals(fresh.getStatus())) {
+                return toDetailResponse(fresh);
+            }
+            return null;
+        });
+
+        if (completedDetail != null) {
+            streamManager.sendCompleted(submissionId, completedDetail);
         }
         return emitter;
     }

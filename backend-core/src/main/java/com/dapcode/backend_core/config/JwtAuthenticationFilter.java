@@ -8,6 +8,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 
@@ -51,10 +54,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String jwt = getJwtFromRequest(req);
             if (StringUtils.hasText(jwt) && tokenProvider.validateToken(jwt)) {
                 UUID userId = tokenProvider.getUserIdFromToken(jwt);
+                Date issuedAt = tokenProvider.getIssuedAtFromToken(jwt);
 
                 userRepository.findById(userId).ifPresent(user -> {
                     if (!user.isActive()) {
                         return;
+                    }
+                    Instant pwdChanged = user.getPasswordChangedAt();
+                    if (pwdChanged != null) {
+                        Instant cutoff = pwdChanged.truncatedTo(ChronoUnit.SECONDS);
+                        if (issuedAt == null || issuedAt.toInstant().isBefore(cutoff)) {
+                            return;
+                        }
                     }
                     List<SimpleGrantedAuthority> authorities = List.of(new SimpleGrantedAuthority(user.getRole()));
                     UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(

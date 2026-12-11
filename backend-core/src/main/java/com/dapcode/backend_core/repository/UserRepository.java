@@ -21,6 +21,10 @@ public interface UserRepository extends JpaRepository<Users, UUID> {
 
     Optional<Users> findByEmail(String email);
 
+    Optional<Users> findByEmailIgnoreCase(String email);
+
+    Optional<Users> findByGoogleId(String googleId);
+
     boolean existsByEmail(String email);
 
     Optional<Users> findByUsername(String username);
@@ -34,7 +38,6 @@ public interface UserRepository extends JpaRepository<Users, UUID> {
                        OR LOWER(u.email) LIKE LOWER(CONCAT('%', cast(:search as String), '%')))
                   AND (cast(:role as String) IS NULL OR u.role = cast(:role as String))
                   AND (:isActive IS NULL OR u.isActive = :isActive)
-                ORDER BY u.createdAt DESC
             """)
     Page<Users> findUsersWithFilters(
             @Param("search") String search,

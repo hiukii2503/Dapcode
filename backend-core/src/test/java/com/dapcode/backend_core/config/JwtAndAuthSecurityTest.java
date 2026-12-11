@@ -108,6 +108,26 @@ class JwtAndAuthSecurityTest {
     }
 
     @Test
+    void jwtFilter_RejectsTokenIssuedBeforePasswordChange() throws Exception {
+        Users user = Users.builder()
+                .id(UUID.randomUUID())
+                .username("resetuser")
+                .email("resetuser@dapcode.io")
+                .role("ROLE_USER")
+                .isActive(true)
+                .build();
+        String oldJwt = tokenProvider.generateToken(user);
+        user.setPasswordChangedAt(java.time.Instant.now().plusSeconds(5));
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/v1/users/me");
+        req.addHeader("Authorization", "Bearer " + oldJwt);
+        jwtFilter.doFilterInternal(req, new MockHttpServletResponse(), new MockFilterChain());
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+    }
+
+    @Test
     @DisplayName("authenticateAdmin chặn ROLE_USER, chặn admin bị khóa với USER_LOCKED, và chặn mật khẩu plaintext không phải BCrypt")
     void authenticateAdmin_EnforcesRoleLockAndBcrypt() {
         Users normalUser = Users.builder()
