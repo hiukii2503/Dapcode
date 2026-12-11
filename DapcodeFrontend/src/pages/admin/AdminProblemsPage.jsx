@@ -1,9 +1,10 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Spinner as BsSpinner } from 'react-bootstrap';
-import { Plus, Search, Pencil, Trash2, FlaskConical } from 'lucide-react';
+import { Plus, Search, Pencil, Trash2, FlaskConical, History, Code2 } from 'lucide-react';
 import {
   adminGetProblems,
+  adminGetProblemSubmissions,
   getProblemDetail,
   createProblem,
   updateProblem,
@@ -23,6 +24,7 @@ import {
   Pagination,
   Spinner,
   Empty,
+  Badge,
   useToast,
   inputCls,
   selectCls,
@@ -30,6 +32,9 @@ import {
   btnGhost,
   iconBtn,
 } from '../../components/admin/AdminUi';
+
+const SUB_LANGS = { 71: 'Python', 62: 'Java', 54: 'C++' };
+const subStatusTone = (s) => (s === 'ACCEPTED' ? 'green' : s === 'PENDING' || s === 'RUNNING' ? 'orange' : 'red');
 
 const LANGS = [
   { key: 'python', label: 'Python' },
@@ -266,6 +271,180 @@ function ProblemEditor({ open, problem, categories, onClose, onSaved }) {
   );
 }
 
+function ProblemSubmissionsDialog({ open, problem, onClose }) {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+  const [page, setPage] = useState(0);
+  const [expandedId, setExpandedId] = useState(null);
+
+  useEffect(() => {
+    if (open) {
+      setStatus('');
+      setPage(0);
+      setExpandedId(null);
+    }
+  }, [open, problem?.id]);
+
+  useEffect(() => {
+    if (!open || !problem?.id) return;
+    let active = true;
+    setLoading(true);
+    setError('');
+
+    adminGetProblemSubmissions(problem.id, {
+      page,
+      size: 10,
+      status: status || undefined,
+    })
+      .then((res) => {
+        if (active) setData(res);
+      })
+      .catch((e) => {
+        if (active) setError(errMsg(e, 'Không tải được lịch sử lượt làm của bài tập'));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [open, problem?.id, page, status]);
+
+  const items = data?.content || [];
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={problem ? `Lượt làm bài — ${problem.title}` : 'Lượt làm bài'}
+      size="xl"
+    >
+      <div className="d-flex flex-column gap-3">
+        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <div className="d-flex align-items-center gap-2">
+            <select
+              className={`${selectCls} form-select-sm w-auto`}
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value);
+                setPage(0);
+                setExpandedId(null);
+              }}
+            >
+              <option value="">Mọi trạng thái</option>
+              <option value="ACCEPTED">ACCEPTED</option>
+              <option value="WRONG_ANSWER">WRONG_ANSWER</option>
+              <option value="TIME_LIMIT_EXCEEDED">TIME_LIMIT_EXCEEDED</option>
+              <option value="RUNTIME_ERROR">RUNTIME_ERROR</option>
+              <option value="COMPILATION_ERROR">COMPILATION_ERROR</option>
+              <option value="PENDING">PENDING</option>
+            </select>
+            {problem && <DifficultyBadge difficulty={problem.difficulty} size="xs" />}
+          </div>
+
+          <span className="fs-xs text-body-secondary">
+            Tổng cộng: <strong className="text-body-emphasis">{data?.totalElements ?? 0}</strong> lượt nộp
+          </span>
+        </div>
+
+        {loading && !data ? (
+          <Spinner label="Đang tải danh sách lượt nộp..." />
+        ) : error ? (
+          <div className="alert alert-danger mb-0 fs-xs">{error}</div>
+        ) : items.length === 0 ? (
+          <Empty>Chưa có lượt nộp bài nào phù hợp.</Empty>
+        ) : (
+          <div className="table-responsive">
+            <table className="table table-hover align-middle mb-0">
+              <thead className="bg-body-tertiary fs-xs text-body-secondary">
+                <tr>
+                  <th>Học viên</th>
+                  <th>Kết quả</th>
+                  <th className="d-none d-sm-table-cell">Ngôn ngữ</th>
+                  <th className="d-none d-md-table-cell">Runtime / RAM</th>
+                  <th>Thời gian nộp</th>
+                  <th className="text-end">Mã nguồn</th>
+                </tr>
+              </thead>
+              <tbody className={loading ? 'opacity-50' : ''}>
+                {items.map((s) => {
+                  const sid = s.submissionId || s.id;
+                  const isExpanded = expandedId === sid;
+                  return (
+                    <React.Fragment key={sid}>
+                      <tr>
+                        <td>
+                          <div className="d-flex align-items-center gap-2">
+                            <div className="avatar avatar-sm">
+                              {s.avatarUrl ? (
+                                <img src={s.avatarUrl} alt={s.username} referrerPolicy="no-referrer" />
+                              ) : (
+                                (s.username || 'U').charAt(0).toUpperCase()
+                              )}
+                            </div>
+                            <div>
+                              <div className="fw-medium text-body-emphasis fs-xs">{s.username || 'Ẩn danh'}</div>
+                              {s.email && <div className="fs-2xs text-body-secondary">{s.email}</div>}
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <Badge tone={subStatusTone(s.status)}>{s.status}</Badge>
+                        </td>
+                        <td className="d-none d-sm-table-cell fs-xs text-body-secondary">
+                          {SUB_LANGS[s.languageId] || `ID ${s.languageId}`}
+                        </td>
+                        <td className="d-none d-md-table-cell fs-xs text-body-secondary">
+                          {s.totalRuntimeMs != null ? `${Math.round(s.totalRuntimeMs)} ms` : '—'}
+                          {s.maxMemoryKb != null ? ` · ${(s.maxMemoryKb / 1024).toFixed(1)} MB` : ''}
+                        </td>
+                        <td className="fs-xs text-body-secondary">
+                          {s.createdAt ? new Date(s.createdAt).toLocaleString('vi-VN') : '—'}
+                        </td>
+                        <td className="text-end">
+                          {s.sourceCode ? (
+                            <button
+                              type="button"
+                              onClick={() => setExpandedId(isExpanded ? null : sid)}
+                              className="btn btn-sm btn-ghost fs-xs d-inline-flex align-items-center gap-1"
+                            >
+                              <Code2 size={14} />
+                              <span>{isExpanded ? 'Ẩn' : 'Xem code'}</span>
+                            </button>
+                          ) : (
+                            <span className="fs-xs text-body-secondary">—</span>
+                          )}
+                        </td>
+                      </tr>
+                      {isExpanded && (
+                        <tr>
+                          <td colSpan={6} className="bg-body-tertiary p-3">
+                            <pre
+                              className="mb-0 overflow-auto rounded-2 border bg-surface p-3 font-monospace fs-xs"
+                              style={{ maxHeight: 260 }}
+                            >
+                              {s.sourceCode}
+                            </pre>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <Pagination page={page} totalPages={data?.totalPages} onChange={setPage} />
+      </div>
+    </Dialog>
+  );
+}
+
 export default function AdminProblemsPage() {
   const navigate = useNavigate();
   const toast = useToast();
@@ -278,6 +457,7 @@ export default function AdminProblemsPage() {
   const [category, setCategory] = useState('');
   const [categories, setCategories] = useState([]);
   const [editor, setEditor] = useState({ open: false, problem: null });
+  const [submissionsProblem, setSubmissionsProblem] = useState(null);
   const [toDelete, setToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -394,6 +574,9 @@ export default function AdminProblemsPage() {
                     </td>
                     <td className="pe-4">
                       <div className="d-flex align-items-center justify-content-end gap-1">
+                        <button type="button" title="Xem lượt làm của học viên" className={iconBtn} onClick={() => setSubmissionsProblem(p)}>
+                          <History size={16} />
+                        </button>
                         <button type="button" title="Quản lý test case" className={iconBtn} onClick={() => navigate(`/admin/testcases?problemId=${p.id}`)}>
                           <FlaskConical size={16} />
                         </button>
@@ -424,6 +607,12 @@ export default function AdminProblemsPage() {
           setEditor({ open: false, problem: null });
           load();
         }}
+      />
+
+      <ProblemSubmissionsDialog
+        open={Boolean(submissionsProblem)}
+        problem={submissionsProblem}
+        onClose={() => setSubmissionsProblem(null)}
       />
 
       <ConfirmDialog

@@ -4,6 +4,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -28,7 +30,7 @@ public interface SubmissionRepository extends JpaRepository<Submission, UUID> {
 
     long countByStatus(String status);
 
-    @EntityGraph(attributePaths = {"user", "problem"})
+    @EntityGraph(attributePaths = { "user", "problem" })
     List<Submission> findTop5ByOrderByCreatedAtDesc();
 
     @Query(value = """
@@ -45,4 +47,20 @@ public interface SubmissionRepository extends JpaRepository<Submission, UUID> {
     boolean existsByUserIdAndProblemIdAndStatus(UUID userId, UUID problemId, String status);
 
     Optional<Submission> findFirstByUserIdAndStatusOrderByCreatedAtDesc(UUID userId, String status);
+
+    @EntityGraph(attributePaths = { "user", "problem" })
+    @Query(value = """
+            SELECT s FROM Submission s
+            WHERE s.problem.id = :problemId
+              AND (cast(:status as String) IS NULL OR UPPER(s.status) = UPPER(cast(:status as String)))
+            ORDER BY s.createdAt DESC
+            """, countQuery = """
+            SELECT COUNT(s) FROM Submission s
+            WHERE s.problem.id = :problemId
+              AND (cast(:status as String) IS NULL OR UPPER(s.status) = UPPER(cast(:status as String)))
+            """)
+    Page<Submission> findByProblemIdAndStatusPaged(
+            @Param("problemId") UUID problemId,
+            @Param("status") String status,
+            Pageable pageable);
 }

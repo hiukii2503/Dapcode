@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.dapcode.backend_core.common.ApiResponse;
+import com.dapcode.backend_core.dto.admin.AdminProblemSubmissionResponse;
 import com.dapcode.backend_core.dto.admin.CreateProblemRequest;
 import com.dapcode.backend_core.dto.admin.UpdateProblemRequest;
 import com.dapcode.backend_core.dto.common.PageResponse;
@@ -62,6 +63,14 @@ public class AdminProblemController {
     public ApiResponse<String> deleteProblem(@PathVariable UUID id) {
         problemService.deleteProblem(id);
         return ApiResponse.success("Đã xóa bài tập thành công ");
+    }
+
+    @GetMapping("/{problemId}/submissions")
+    public ApiResponse<PageResponse<AdminProblemSubmissionResponse>> getProblemSubmissions(
+            @PathVariable UUID problemId,
+            @RequestParam(required = false) String status,
+            @PageableDefault(size = 10) Pageable pageable) {
+        return ApiResponse.success(problemService.getProblemSubmissions(problemId, status, pageable));
     }
 
 }

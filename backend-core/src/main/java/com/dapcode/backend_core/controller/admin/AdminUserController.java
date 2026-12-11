@@ -1,6 +1,7 @@
 package com.dapcode.backend_core.controller.admin;
 
 import java.util.UUID;
+import java.util.List;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.dapcode.backend_core.common.ApiResponse;
 import com.dapcode.backend_core.dto.admin.AdminUserResponse;
+import com.dapcode.backend_core.dto.admin.AdminUserSolvedProblemResponse;
 import com.dapcode.backend_core.dto.admin.UpdateUserRoleRequest;
 import com.dapcode.backend_core.dto.admin.UpdateUserStatusRequest;
 import com.dapcode.backend_core.dto.common.PageResponse;
@@ -62,4 +64,10 @@ public class AdminUserController {
         AdminUserResponse response = adminUserService.updateUserRole(id, request, currentAdmin);
         return ApiResponse.success(response);
     }
+
+    @GetMapping("/{id}/solved-problems")
+    public ApiResponse<List<AdminUserSolvedProblemResponse>> getUserSolvedProblems(@PathVariable UUID id) {
+        return ApiResponse.success(adminUserService.getUserSolvedProblems(id));
+    }
+
 }

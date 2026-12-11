@@ -85,6 +85,12 @@ export const deleteTheory = async (id) => unwrap(await api.delete(`/admin/theori
 
 export const adminGetUsers = async (params) =>
   normPage(unwrap(await api.get('/admin/users', { params })), normUser);
+export const adminGetUserSolvedProblems = async (userId) => {
+  const list = unwrap(await api.get(`/admin/users/${userId}/solved-problems`));
+  return Array.isArray(list) ? list : [];
+};
+export const adminGetProblemSubmissions = async (problemId, params = {}) =>
+  normPage(unwrap(await api.get(`/admin/problems/${problemId}/submissions`, { params })));
 export const setUserStatus = async (id, active, bannedReason) =>
   normUser(unwrap(await api.put(`/admin/users/${id}/status`, { active, isActive: active, bannedReason })));
 export const setUserRole = async (id, role) =>

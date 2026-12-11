@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import org.springframework.data.domain.Pageable;
 
+import com.dapcode.backend_core.dto.admin.AdminProblemSubmissionResponse;
 import com.dapcode.backend_core.dto.admin.CreateProblemRequest;
 import com.dapcode.backend_core.dto.admin.UpdateProblemRequest;
 import com.dapcode.backend_core.dto.common.PageResponse;
@@ -31,5 +32,8 @@ public interface ProblemService {
                         String difficulty,
                         String search,
                         Boolean isPublished,
+                        Pageable pageable);
+
+        PageResponse<AdminProblemSubmissionResponse> getProblemSubmissions(UUID problemId, String status,
                         Pageable pageable);
 }

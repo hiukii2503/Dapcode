@@ -3,8 +3,10 @@ package com.dapcode.backend_core.service.user;
 import java.util.UUID;
 
 import org.springframework.data.domain.Pageable;
+import java.util.List;
 
 import com.dapcode.backend_core.dto.admin.AdminUserResponse;
+import com.dapcode.backend_core.dto.admin.AdminUserSolvedProblemResponse;
 import com.dapcode.backend_core.dto.admin.UpdateUserRoleRequest;
 import com.dapcode.backend_core.dto.admin.UpdateUserStatusRequest;
 import com.dapcode.backend_core.dto.common.PageResponse;
@@ -18,4 +20,6 @@ public interface AdminUserService {
     AdminUserResponse updateUserStatus(UUID id, UpdateUserStatusRequest req, Users currentAdmin);
 
     AdminUserResponse updateUserRole(UUID id, UpdateUserRoleRequest req, Users currentAdmin);
+
+    List<AdminUserSolvedProblemResponse> getUserSolvedProblems(UUID userId);
 }

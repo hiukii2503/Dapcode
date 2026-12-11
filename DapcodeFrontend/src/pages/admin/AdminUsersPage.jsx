@@ -1,6 +1,8 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { Search, Shield, ShieldAlert, UserCheck, UserX, AlertTriangle } from 'lucide-react';
-import { adminGetUsers, setUserStatus, setUserRole, errMsg } from '../../api/admin';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { Link } from 'react-router-dom';
+import { Search, Shield, ShieldAlert, UserCheck, UserX, AlertTriangle, CheckCircle2, ExternalLink } from 'lucide-react';
+import { adminGetUsers, adminGetUserSolvedProblems, setUserStatus, setUserRole, errMsg } from '../../api/admin';
+import DifficultyBadge from '../../components/DifficultyBadge';
 import {
   Card,
   PageHeader,
@@ -98,6 +100,172 @@ function StatusDialog({ open, user, onClose, onSaved }) {
   );
 }
 
+function SolvedProblemsDialog({ open, user, onClose }) {
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [keyword, setKeyword] = useState('');
+  const [difficulty, setDifficulty] = useState('ALL');
+
+  useEffect(() => {
+    if (!open || !user?.id) return;
+    let active = true;
+    setLoading(true);
+    setError('');
+    setKeyword('');
+    setDifficulty('ALL');
+
+    adminGetUserSolvedProblems(user.id)
+      .then((list) => {
+        if (active) setItems(list);
+      })
+      .catch((e) => {
+        if (active) setError(errMsg(e, 'Không tải được danh sách bài tập đã giải'));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [open, user]);
+
+  const counts = useMemo(() => {
+    const c = { easy: 0, medium: 0, hard: 0 };
+    items.forEach((p) => {
+      const d = (p.difficulty || '').toLowerCase();
+      if (d === 'easy') c.easy += 1;
+      else if (d === 'medium') c.medium += 1;
+      else if (d === 'hard') c.hard += 1;
+    });
+    return c;
+  }, [items]);
+
+  const filtered = useMemo(() => {
+    const q = keyword.trim().toLowerCase();
+    return items.filter((p) => {
+      const matchDiff = difficulty === 'ALL' || (p.difficulty || '').toUpperCase() === difficulty;
+      const matchQ =
+        !q ||
+        (p.title || '').toLowerCase().includes(q) ||
+        (p.slug || '').toLowerCase().includes(q) ||
+        (p.category || '').toLowerCase().includes(q);
+      return matchDiff && matchQ;
+    });
+  }, [items, keyword, difficulty]);
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={user ? `Bài tập đã giải — ${user.username}` : 'Bài tập đã giải'}
+      size="lg"
+    >
+      {loading ? (
+        <Spinner label="Đang tải danh sách bài tập đã giải..." />
+      ) : error ? (
+        <div className="alert alert-danger mb-0 fs-xs">{error}</div>
+      ) : (
+        <div className="d-flex flex-column gap-3">
+          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 rounded-2 bg-body-tertiary px-3 py-2">
+            <div className="d-flex flex-wrap align-items-center gap-2 fs-xs">
+              <span className="text-body-secondary">
+                Tổng đã giải: <strong className="text-body-emphasis">{items.length}</strong> bài
+              </span>
+              <Badge tone="green">Easy: {counts.easy}</Badge>
+              <Badge tone="orange">Medium: {counts.medium}</Badge>
+              <Badge tone="red">Hard: {counts.hard}</Badge>
+            </div>
+            {user?.email && <span className="fs-2xs text-body-secondary">{user.email}</span>}
+          </div>
+
+          {items.length > 0 && (
+            <div className="d-flex flex-wrap align-items-center gap-2">
+              <div className="position-relative flex-grow-1" style={{ minWidth: 200 }}>
+                <Search size={15} className="position-absolute top-50 translate-middle-y text-body-secondary" style={{ left: 10 }} />
+                <input
+                  type="text"
+                  value={keyword}
+                  onChange={(e) => setKeyword(e.target.value)}
+                  placeholder="Lọc theo tên bài, slug hoặc chủ đề..."
+                  className={`${inputCls} form-control-sm ps-4`}
+                />
+              </div>
+              <select
+                value={difficulty}
+                onChange={(e) => setDifficulty(e.target.value)}
+                className={`${selectCls} form-select-sm w-auto`}
+              >
+                <option value="ALL">Mọi độ khó</option>
+                <option value="EASY">Easy</option>
+                <option value="MEDIUM">Medium</option>
+                <option value="HARD">Hard</option>
+              </select>
+            </div>
+          )}
+
+          {filtered.length === 0 ? (
+            <Empty>
+              {items.length === 0
+                ? 'Học viên này chưa giải thành công (ACCEPTED) bài tập nào.'
+                : 'Không có bài tập nào khớp bộ lọc.'}
+            </Empty>
+          ) : (
+            <div className="table-responsive">
+              <table className="table table-hover align-middle mb-0">
+                <thead className="bg-body-tertiary fs-xs">
+                  <tr>
+                    <th className={thCls}>Bài tập</th>
+                    <th className={`d-none d-md-table-cell ${thCls}`}>Chủ đề</th>
+                    <th className={thCls}>Độ khó</th>
+                    <th className={thCls}>Lượt nộp</th>
+                    <th className={`d-none d-sm-table-cell ${thCls}`}>Tốt nhất</th>
+                    <th className={`text-end ${thCls}`}>Giải gần nhất</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((p) => (
+                    <tr key={p.problemId || p.slug}>
+                      <td>
+                        <Link
+                          to={`/problems/${p.slug}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="fw-medium link-body-emphasis text-decoration-none d-inline-flex align-items-center gap-1"
+                        >
+                          <span>{p.title}</span>
+                          <ExternalLink size={12} className="text-body-secondary" />
+                        </Link>
+                        <div className="font-monospace fs-2xs text-body-secondary">{p.slug}</div>
+                      </td>
+                      <td className="d-none d-md-table-cell fs-xs text-body-secondary">{p.category || '—'}</td>
+                      <td>
+                        <DifficultyBadge difficulty={p.difficulty} size="xs" />
+                      </td>
+                      <td className="fs-xs">
+                        <span className="text-success fw-medium">{p.acceptedAttempts ?? 1} AC</span>
+                        <span className="text-body-secondary"> / {p.totalAttempts ?? p.acceptedAttempts ?? 1}</span>
+                      </td>
+                      <td className="d-none d-sm-table-cell fs-xs text-body-secondary">
+                        {p.bestRuntimeMs != null ? `${Math.round(p.bestRuntimeMs)} ms` : '—'}
+                        {p.bestMemoryKb != null ? ` · ${(p.bestMemoryKb / 1024).toFixed(1)} MB` : ''}
+                      </td>
+                      <td className="text-end fs-xs text-body-secondary">
+                        {p.lastSolvedAt ? new Date(p.lastSolvedAt).toLocaleString('vi-VN') : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
 export default function AdminUsersPage() {
   const toast = useToast();
   const [users, setUsers] = useState([]);
@@ -111,6 +279,7 @@ export default function AdminUsersPage() {
 
   const [selectedUser, setSelectedUser] = useState(null);
   const [statusOpen, setStatusOpen] = useState(false);
+  const [solvedUser, setSolvedUser] = useState(null);
   const [roleChangeUser, setRoleChangeUser] = useState(null);
   const [roleChanging, setRoleChanging] = useState(false);
 
@@ -283,6 +452,14 @@ export default function AdminUsersPage() {
                         <div className="d-flex align-items-center justify-content-end gap-1">
                           <button
                             type="button"
+                            onClick={() => setSolvedUser(u)}
+                            className={iconBtn}
+                            title="Xem các bài tập đã giải"
+                          >
+                            <CheckCircle2 size={16} className="text-success" />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => setRoleChangeUser(u)}
                             className={iconBtn}
                             title={isAdmin ? 'Hạ quyền về User' : 'Nâng cấp quyền Admin'}
@@ -321,6 +498,12 @@ export default function AdminUsersPage() {
           setStatusOpen(false);
           loadUsers();
         }}
+      />
+
+      <SolvedProblemsDialog
+        open={Boolean(solvedUser)}
+        user={solvedUser}
+        onClose={() => setSolvedUser(null)}
       />
 
       <ConfirmDialog

@@ -12,17 +12,21 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Page;
 
 import com.dapcode.backend_core.common.ErrorCode;
 import com.dapcode.backend_core.dao.ProblemDAO;
+import com.dapcode.backend_core.dto.admin.AdminProblemSubmissionResponse;
 import com.dapcode.backend_core.dto.admin.CreateProblemRequest;
 import com.dapcode.backend_core.dto.admin.UpdateProblemRequest;
 import com.dapcode.backend_core.dto.common.PageResponse;
 import com.dapcode.backend_core.dto.problem.ProblemDetailResponse;
 import com.dapcode.backend_core.dto.problem.ProblemSummaryResponse;
 import com.dapcode.backend_core.entity.Problem;
+import com.dapcode.backend_core.entity.Submission;
 import com.dapcode.backend_core.entity.TestCase;
 import com.dapcode.backend_core.exception.AppException;
+import com.dapcode.backend_core.repository.SubmissionRepository;
 import com.dapcode.backend_core.repository.TestCaseRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -35,6 +39,7 @@ public class ProblemServiceImpl implements ProblemService {
         private final ProblemDAO problemDAO;
         private final TestCaseRepository testCaseRepository;
         private final ObjectMapper objectMapper = new ObjectMapper();
+        private final SubmissionRepository submissionRepository;
 
         @Override
         @Cacheable(value = "problems", condition = "#search == null || #search.isBlank()")
@@ -218,5 +223,42 @@ public class ProblemServiceImpl implements ProblemService {
                         Boolean isPublished,
                         Pageable pageable) {
                 return getProblems(category, difficulty, search, pageable);
+        }
+
+        @Override
+        public PageResponse<AdminProblemSubmissionResponse> getProblemSubmissions(
+                        UUID problemId, String status, Pageable pageable) {
+                problemDAO.findById(problemId)
+                                .orElseThrow(() -> new AppException(ErrorCode.PROBLEM_NOT_FOUND));
+
+                String cleanStatus = (status != null && !status.isBlank()) ? status.trim() : null;
+                Page<Submission> pageResult = submissionRepository.findByProblemIdAndStatusPaged(problemId, cleanStatus,
+                                pageable);
+
+                List<AdminProblemSubmissionResponse> content = pageResult.getContent().stream()
+                                .map(s -> AdminProblemSubmissionResponse.builder()
+                                                .submissionId(s.getId())
+                                                .userId(s.getUser() != null ? s.getUser().getId() : null)
+                                                .username(s.getUser() != null ? s.getUser().getUsername() : "Unknown")
+                                                .email(s.getUser() != null ? s.getUser().getEmail() : null)
+                                                .avatarUrl(s.getUser() != null ? s.getUser().getAvatarUrl() : null)
+                                                .status(s.getStatus())
+                                                .languageId(s.getLanguageId())
+                                                .totalRuntimeMs(s.getTotalRuntimeMs())
+                                                .maxMemoryKb(s.getMaxMemoryKb())
+                                                .sourceCode(s.getSourceCode())
+                                                .createdAt(s.getCreatedAt())
+                                                .build())
+                                .toList();
+
+                return PageResponse.<AdminProblemSubmissionResponse>builder()
+                                .content(content)
+                                .page(pageResult.getNumber())
+                                .size(pageResult.getSize())
+                                .totalElements(pageResult.getTotalElements())
+                                .totalPages(pageResult.getTotalPages())
+                                .isFirst(pageResult.isFirst())
+                                .isLast(pageResult.isLast())
+                                .build();
         }
 }
