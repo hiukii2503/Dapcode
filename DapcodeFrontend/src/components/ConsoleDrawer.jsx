@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Spinner } from 'react-bootstrap';
 import {
   Terminal,
@@ -26,11 +26,12 @@ export default function ConsoleDrawer({
     if (onTabChange) onTabChange(tab);
   };
   const [selectedTestCaseIndex, setSelectedTestCaseIndex] = useState(0);
+  const safeTestCaseIndex = selectedTestCaseIndex < publicTestCases.length ? selectedTestCaseIndex : 0;
 
   const { isRunning, isSubmitting, progress, result, error } = submissionState;
   const isBusy = isRunning || isSubmitting;
 
-  const currentCase = publicTestCases[selectedTestCaseIndex] || publicTestCases[0] || {
+  const currentCase = publicTestCases[safeTestCaseIndex] || {
     inputData: '',
     expectedOutput: '',
   };
@@ -116,7 +117,7 @@ export default function ConsoleDrawer({
                   type="button"
                   onClick={() => setSelectedTestCaseIndex(idx)}
                   className={`btn btn-sm font-monospace fs-xs ${
-                    selectedTestCaseIndex === idx ? 'btn-contrast' : 'btn-ghost border fw-normal'
+                    safeTestCaseIndex === idx ? 'btn-contrast' : 'btn-ghost border fw-normal'
                   }`}
                 >
                   Case {idx + 1}
@@ -128,7 +129,9 @@ export default function ConsoleDrawer({
               <div>
                 <div className="fs-2xs fw-medium text-body-secondary mb-1">Input:</div>
                 <div className="font-monospace rounded-2 border bg-body-tertiary p-2" style={preWrap}>
-                  {currentCase.inputData || 'N/A'}
+                  {currentCase.inputData != null
+                    ? (currentCase.inputData === '' ? '"" (chuỗi rỗng)' : currentCase.inputData)
+                    : 'N/A'}
                 </div>
               </div>
 
@@ -188,13 +191,13 @@ export default function ConsoleDrawer({
                       </span>
 
                       <div className="d-flex align-items-center gap-3 fs-xs text-body-secondary">
-                        {result.totalRuntimeMs !== undefined && (
+                        {result.totalRuntimeMs != null && (
                           <div className="d-flex align-items-center gap-1">
                             <Clock size={14} />
-                            <span>Runtime: <strong className="text-body font-monospace">{result.totalRuntimeMs} ms</strong></span>
+                            <span>Runtime: <strong className="text-body font-monospace">{Math.round(result.totalRuntimeMs)} ms</strong></span>
                           </div>
                         )}
-                        {result.maxMemoryKb !== undefined && (
+                        {result.maxMemoryKb != null && (
                           <div className="d-flex align-items-center gap-1">
                             <Cpu size={14} />
                             <span>Memory: <strong className="text-body font-monospace">{(result.maxMemoryKb / 1024).toFixed(1)} MB</strong></span>
@@ -246,15 +249,6 @@ export default function ConsoleDrawer({
                               ? '"" (chuỗi rỗng)'
                               : (tc.expectedOutput || 'Passed');
                           }
-                          if (cleanActual && cleanActual.length >= 16 && /^[A-Za-z0-9+/=\s]+$/.test(cleanActual) && !cleanActual.startsWith('[') && !cleanActual.startsWith('{')) {
-                            try {
-                              const decoded = atob(cleanActual.replace(/\s+/g, ''));
-                              if (decoded && /^[\x20-\x7E\r\n\t]+$/.test(decoded)) {
-                                cleanActual = decoded;
-                              }
-                            } catch {
-                            }
-                          }
 
                           return (
                             <div
@@ -278,7 +272,7 @@ export default function ConsoleDrawer({
                                     {isPassed ? 'PASS' : (tc.status || 'FAIL')}
                                   </span>
                                 </div>
-                                {tc.runtimeMs !== undefined && (
+                                {tc.runtimeMs != null && (
                                   <span className="fs-2xs text-body-secondary">
                                     {Math.round(tc.runtimeMs)} ms
                                   </span>
@@ -291,7 +285,9 @@ export default function ConsoleDrawer({
                                     Input:
                                   </div>
                                   <div className="font-monospace rounded-2 border bg-surface p-2 text-break" style={preWrap}>
-                                    {tc.inputData || (isHidden ? '(Test case ẩn)' : 'N/A')}
+                                    {tc.inputData != null
+                                      ? (tc.inputData === '' ? '"" (chuỗi rỗng)' : tc.inputData)
+                                      : (isHidden ? '(Test case ẩn)' : 'N/A')}
                                   </div>
                                 </div>
 

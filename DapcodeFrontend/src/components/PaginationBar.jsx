@@ -1,4 +1,3 @@
-import React from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 function buildPageList(current, total) {
@@ -33,9 +32,10 @@ export default function PaginationBar({
   if (!totalElements) return null;
 
   const safeTotalPages = Math.max(1, totalPages || 1);
-  const startItem = page * pageSize + 1;
-  const endItem = Math.min((page + 1) * pageSize, totalElements);
-  const items = buildPageList(page, safeTotalPages);
+  const safePage = Math.min(Math.max(0, page), safeTotalPages - 1);
+  const startItem = safePage * pageSize + 1;
+  const endItem = Math.min((safePage + 1) * pageSize, totalElements);
+  const items = buildPageList(safePage, safeTotalPages);
 
   return (
     <div
@@ -49,8 +49,8 @@ export default function PaginationBar({
       <nav aria-label="Phân trang" className="d-flex align-items-center gap-1">
         <button
           type="button"
-          disabled={loading || page <= 0}
-          onClick={() => onPageChange(page - 1)}
+          disabled={loading || safePage <= 0}
+          onClick={() => onPageChange(safePage - 1)}
           className="icon-btn w-auto px-2 fs-xs"
           title="Trang trước"
         >
@@ -69,9 +69,9 @@ export default function PaginationBar({
               type="button"
               disabled={loading}
               onClick={() => onPageChange(item)}
-              aria-current={item === page ? 'page' : undefined}
+              aria-current={item === safePage ? 'page' : undefined}
               className={
-                item === page
+                item === safePage
                   ? 'btn btn-sm btn-contrast px-2 fs-xs'
                   : 'icon-btn w-auto px-2 fs-xs'
               }
@@ -84,8 +84,8 @@ export default function PaginationBar({
 
         <button
           type="button"
-          disabled={loading || page >= safeTotalPages - 1}
-          onClick={() => onPageChange(page + 1)}
+          disabled={loading || safePage >= safeTotalPages - 1}
+          onClick={() => onPageChange(safePage + 1)}
           className="icon-btn w-auto px-2 fs-xs"
           title="Trang sau"
         >

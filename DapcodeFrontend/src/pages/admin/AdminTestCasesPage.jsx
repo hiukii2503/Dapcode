@@ -1,8 +1,9 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Spinner as BsSpinner } from 'react-bootstrap';
 import { Plus, Upload, Pencil, Trash2, Eye, EyeOff } from 'lucide-react';
 import {
+  adminGetProblems,
   getTestCases,
   createTestCase,
   createTestCasesBatch,
@@ -10,7 +11,7 @@ import {
   deleteTestCase,
   errMsg,
 } from '../../api/admin';
-import { getProblems } from '../../api/problems';
+import { clearProblemsCache } from '../../api/problems';
 import {
   Card,
   PageHeader,
@@ -64,7 +65,7 @@ function CaseDialog({ open, initial, onClose, onSubmit }) {
           <button
             type="button"
             className={btnPrimary}
-            disabled={saving || !form.inputData.trim() || !form.expectedOutput.trim()}
+            disabled={saving || !form.inputData.trim() || form.expectedOutput == null}
             onClick={submit}
           >
             {saving && <BsSpinner animation="border" size="sm" />}
@@ -118,11 +119,11 @@ function BatchDialog({ open, onClose, onSubmit }) {
       if (!Array.isArray(v) || !v.length) return { list: [], error: 'Cần một mảng JSON có ít nhất 1 phần tử' };
       const list = v.map((t) => ({
         inputData: String(t.inputData ?? t.input ?? ''),
-        expectedOutput: String(t.expectedOutput ?? t.output ?? ''),
+        expectedOutput: t.expectedOutput !== undefined ? String(t.expectedOutput) : (t.output !== undefined ? String(t.output) : null),
         hidden: Boolean(t.hidden ?? t.isHidden ?? false),
       }));
-      if (list.some((t) => !t.inputData.trim() || !t.expectedOutput.trim())) {
-        return { list: [], error: 'Mỗi phần tử cần có inputData và expectedOutput' };
+      if (list.some((t) => !t.inputData.trim() || t.expectedOutput === null)) {
+        return { list: [], error: 'Mỗi phần tử cần có inputData và expectedOutput (có thể là chuỗi rỗng "")' };
       }
       return { list, error: '' };
     } catch {
@@ -193,29 +194,46 @@ export default function AdminTestCasesPage() {
   const [batchOpen, setBatchOpen] = useState(false);
   const [toDelete, setToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const reqIdRef = useRef(0);
 
   useEffect(() => {
-    getProblems({ size: 250 })
+    let cancelled = false;
+    adminGetProblems({ size: 1000 })
       .then((res) => {
-        const items = res?.data?.content || res?.content || res?.data || [];
+        if (cancelled) return;
+        const items = res?.content || [];
         setProblems(Array.isArray(items) ? items : []);
       })
-      .catch((e) => toast.push('error', errMsg(e, 'Không tải được danh sách bài tập')));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+      .catch((e) => {
+        if (!cancelled) toast.push('error', errMsg(e, 'Không tải được danh sách bài tập'));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [toast]);
 
   const load = useCallback(() => {
+    const reqId = ++reqIdRef.current;
     if (!problemId) {
       setCases([]);
       return;
     }
+    setCases([]);
     setLoading(true);
     getTestCases(problemId)
-      .then(setCases)
-      .catch((e) => toast.push('error', errMsg(e, 'Không tải được test case')))
-      .finally(() => setLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [problemId]);
+      .then((list) => {
+        if (reqId === reqIdRef.current) setCases(list);
+      })
+      .catch((e) => {
+        if (reqId === reqIdRef.current) {
+          setCases([]);
+          toast.push('error', errMsg(e, 'Không tải được test case'));
+        }
+      })
+      .finally(() => {
+        if (reqId === reqIdRef.current) setLoading(false);
+      });
+  }, [problemId, toast]);
 
   useEffect(() => {
     load();
@@ -228,6 +246,7 @@ export default function AdminTestCasesPage() {
     try {
       if (dialog.item) await updateTestCase(dialog.item.id, form);
       else await createTestCase(problemId, form);
+      clearProblemsCache();
       toast.push('success', dialog.item ? 'Đã cập nhật test case' : 'Đã thêm test case');
       setDialog({ open: false, item: null });
       load();
@@ -238,6 +257,7 @@ export default function AdminTestCasesPage() {
 
   const handleBatch = async (list) => {
     await createTestCasesBatch(problemId, list);
+    clearProblemsCache();
     toast.push('success', `Đã import ${list.length} test case`);
     setBatchOpen(false);
     load();
@@ -247,6 +267,7 @@ export default function AdminTestCasesPage() {
     setDeleting(true);
     try {
       await deleteTestCase(toDelete.id);
+      clearProblemsCache();
       toast.push('success', 'Đã xóa test case');
       setToDelete(null);
       load();

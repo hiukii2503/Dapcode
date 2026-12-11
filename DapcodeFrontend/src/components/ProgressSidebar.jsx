@@ -1,7 +1,26 @@
-import React from 'react';
+import { useState, useEffect } from 'react';
 import { Flame } from 'lucide-react';
 
+function readStreakFromStorage() {
+  try {
+    const token = localStorage.getItem('dapcode_token');
+    if (!token) return 0;
+    const u = JSON.parse(localStorage.getItem('dapcode_user') || 'null');
+    return u?.streakCount ?? u?.streak ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
 export default function ProgressSidebar({ problems = [], completedSlugs = new Set() }) {
+  const [streak, setStreak] = useState(readStreakFromStorage);
+
+  useEffect(() => {
+    const sync = () => setStreak(readStreakFromStorage());
+    window.addEventListener('dapcode-auth-change', sync);
+    return () => window.removeEventListener('dapcode-auth-change', sync);
+  }, []);
+
   const total = problems.length;
   const solved = problems.filter((p) => completedSlugs.has(p.slug)).length;
 
@@ -19,14 +38,6 @@ export default function ProgressSidebar({ problems = [], completedSlugs = new Se
   const radius = 42;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (total ? solved / total : 0) * circumference;
-
-  let streak = 0;
-  try {
-    const u = JSON.parse(localStorage.getItem('dapcode_user') || 'null');
-    streak = u?.streakCount ?? u?.streak ?? 0;
-  } catch {
-    streak = 0;
-  }
 
   return (
     <div className="d-flex flex-column gap-3">

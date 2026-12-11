@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Spinner } from 'react-bootstrap';
 import Navbar from '../components/Navbar';
@@ -27,6 +27,7 @@ export default function TheoriesPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [allCount, setAllCount] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
     let isMounted = true;
@@ -47,6 +48,7 @@ export default function TheoriesPage() {
   useEffect(() => {
     let isMounted = true;
     setIsLoading(true);
+    setErrorMsg('');
 
     getTheoriesPaged({
       page,
@@ -67,8 +69,8 @@ export default function TheoriesPage() {
           setAllCount(total);
         }
       })
-      .catch((err) => {
-        console.error('Lỗi khi tải dữ liệu lý thuyết DSA:', err);
+      .catch(() => {
+        if (isMounted) setErrorMsg('Không thể tải danh sách bài học lý thuyết. Vui lòng thử lại.');
       })
       .finally(() => {
         if (isMounted) setIsLoading(false);
@@ -156,6 +158,10 @@ export default function TheoriesPage() {
           </div>
         </div>
 
+        {errorMsg && (
+          <div className="alert alert-danger py-2 px-3 fs-xs mb-4">{errorMsg}</div>
+        )}
+
         {isLoading && theories.length === 0 ? (
           <div className="d-flex flex-column align-items-center justify-content-center gap-3 py-5 my-4 text-body-secondary">
             <Spinner animation="border" size="sm" />
@@ -176,7 +182,7 @@ export default function TheoriesPage() {
                           {theory.category}
                         </span>
                         <span className="fs-2xs font-monospace text-body-secondary">
-                          Bài #{theory.orderIndex || 1}
+                          Bài #{theory.orderIndex ?? 1}
                         </span>
                       </div>
 

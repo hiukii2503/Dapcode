@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, Shield, ShieldAlert, UserCheck, UserX, AlertTriangle, CheckCircle2, ExternalLink } from 'lucide-react';
 import { adminGetUsers, adminGetUserSolvedProblems, setUserStatus, setUserRole, errMsg } from '../../api/admin';
@@ -77,6 +77,7 @@ function StatusDialog({ open, user, onClose, onSaved }) {
               onChange={(e) => setBannedReason(e.target.value)}
               placeholder="VD: Vi phạm điều khoản sử dụng, spam bài nộp..."
               rows={3}
+              maxLength={255}
               className={inputCls}
             />
           </div>
@@ -282,8 +283,10 @@ export default function AdminUsersPage() {
   const [solvedUser, setSolvedUser] = useState(null);
   const [roleChangeUser, setRoleChangeUser] = useState(null);
   const [roleChanging, setRoleChanging] = useState(false);
+  const reqIdRef = useRef(0);
 
   const loadUsers = useCallback(async () => {
+    const reqId = ++reqIdRef.current;
     setLoading(true);
     try {
       const params = {
@@ -294,13 +297,22 @@ export default function AdminUsersPage() {
         isActive: statusFilter === 'ACTIVE' ? true : statusFilter === 'BANNED' ? false : undefined,
       };
       const res = await adminGetUsers(params);
-      setUsers(res?.content || []);
-      setTotalPages(res?.totalPages || 1);
+      if (reqId !== reqIdRef.current) return;
+      const content = res?.content || [];
+      const nextTotalPages = res?.totalPages || 1;
+      if (content.length === 0 && page > 0 && nextTotalPages > 0) {
+        setPage(Math.max(0, nextTotalPages - 1));
+        return;
+      }
+      setUsers(content);
+      setTotalPages(nextTotalPages);
       setTotalElements(res?.totalElements || 0);
     } catch (e) {
-      toast.push('error', errMsg(e, 'Không tải được danh sách người dùng'));
+      if (reqId === reqIdRef.current) {
+        toast.push('error', errMsg(e, 'Không tải được danh sách người dùng'));
+      }
     } finally {
-      setLoading(false);
+      if (reqId === reqIdRef.current) setLoading(false);
     }
   }, [page, search, roleFilter, statusFilter, toast]);
 

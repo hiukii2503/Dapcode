@@ -13,6 +13,7 @@ const normPage = (p, fn) => ({ ...p, content: (p?.content || []).map(fn || ((x) 
 export const getDashboardStats = async () => unwrap(await api.get('/admin/dashboard/stats'));
 
 export const adminGetProblems = async (params) => unwrap(await api.get('/admin/problems', { params }));
+export const adminGetProblemById = async (id) => unwrap(await api.get(`/admin/problems/${id}`));
 export const getProblemDetail = async (slug) => unwrap(await api.get(`/problems/${slug}`));
 export const createProblem = async (body) =>
   unwrap(await api.post('/admin/problems', { ...body, published: body.isPublished }));

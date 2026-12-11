@@ -8,6 +8,14 @@ export const submitCode = async ({ problemSlug, languageId, sourceCode }) => {
   });
 };
 
+export const runCode = async ({ problemSlug, languageId, sourceCode }) => {
+  return await api.post('/submissions/run', {
+    problemSlug,
+    languageId,
+    sourceCode,
+  });
+};
+
 export const getSubmissionById = async (id) => {
   return await api.get(`/submissions/${id}`);
 };

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, useId } from 'react';
+import { createContext, useContext, useState, useCallback, useId, useMemo } from 'react';
 import { Modal, Form, Toast, ToastContainer, Spinner as BsSpinner } from 'react-bootstrap';
 import { CheckCircle2, AlertCircle, ChevronLeft, ChevronRight } from 'lucide-react';
 
@@ -118,15 +118,16 @@ export function ConfirmDialog({ open, onClose, onConfirm, title, message, confir
 
 export function Pagination({ page, totalPages, onChange }) {
   if (!totalPages || totalPages <= 1) return null;
+  const safePage = Math.min(Math.max(0, page), totalPages - 1);
   return (
     <div className="d-flex align-items-center justify-content-center gap-1 border-top p-3">
-      <button type="button" className={iconBtn} disabled={page <= 0} onClick={() => onChange(page - 1)}>
+      <button type="button" className={iconBtn} disabled={safePage <= 0} onClick={() => onChange(safePage - 1)}>
         <ChevronLeft size={16} />
       </button>
       <span className="px-3 text-body-secondary">
-        {page + 1} / {totalPages}
+        {safePage + 1} / {totalPages}
       </span>
-      <button type="button" className={iconBtn} disabled={page >= totalPages - 1} onClick={() => onChange(page + 1)}>
+      <button type="button" className={iconBtn} disabled={safePage >= totalPages - 1} onClick={() => onChange(safePage + 1)}>
         <ChevronRight size={16} />
       </button>
     </div>
@@ -144,8 +145,10 @@ export function ToastProvider({ children }) {
     setTimeout(() => setItems((prev) => prev.filter((t) => t.id !== id)), 3200);
   }, []);
 
+  const value = useMemo(() => ({ push }), [push]);
+
   return (
-    <ToastContext.Provider value={{ push }}>
+    <ToastContext.Provider value={value}>
       {children}
       <ToastContainer position="bottom-end" containerPosition="fixed" className="p-3">
         {items.map((t) => (

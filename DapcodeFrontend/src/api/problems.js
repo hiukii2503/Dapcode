@@ -11,7 +11,7 @@ export const clearProblemsCache = () => {
 export const getProblems = async (params = {}) => {
   const isDefault =
     params.page === undefined &&
-    (params.size === undefined || params.size === 250) &&
+    (params.size === undefined || params.size === 1000) &&
     !params.category &&
     !params.difficulty &&
     !params.search &&
@@ -22,7 +22,7 @@ export const getProblems = async (params = {}) => {
   }
 
   const queryParams = {
-    size: params.size ?? 250,
+    size: params.size ?? 1000,
     ...(params.page !== undefined ? { page: params.page } : {}),
     ...(params.category ? { category: params.category } : {}),
     ...(params.difficulty ? { difficulty: params.difficulty } : {}),

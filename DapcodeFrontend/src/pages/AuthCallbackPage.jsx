@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Spinner } from 'react-bootstrap';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
@@ -23,16 +23,16 @@ const clearSavedReturnUrl = () => {
 export default function AuthCallbackPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [status, setStatus] = useState('loading'); // 'loading' | 'success' | 'error'
+  const [status, setStatus] = useState('loading');
   const [errorMessage, setErrorMessage] = useState('');
-  const returnUrlRef = useRef(getSavedReturnUrl());
+  const [returnUrl] = useState(() => getSavedReturnUrl());
 
   useEffect(() => {
     let cancelled = false;
     let redirectTimer = null;
 
     const redirectBack = (delayMs = 0) => {
-      const targetUrl = returnUrlRef.current || '/roadmap';
+      const targetUrl = returnUrl || '/roadmap';
       const go = () => {
         if (cancelled) return;
         clearSavedReturnUrl();
@@ -49,6 +49,11 @@ export default function AuthCallbackPage() {
     const handleCallback = async () => {
       try {
         const searchParams = new URLSearchParams(location.search);
+        const oauthError = searchParams.get('error');
+        if (oauthError) {
+          throw new Error(oauthError);
+        }
+
         const isBanned = searchParams.get('banned') === 'true';
         if (isBanned) {
           const reason =
@@ -57,10 +62,6 @@ export default function AuthCallbackPage() {
           const email = searchParams.get('email') || null;
           localStorage.removeItem('dapcode_token');
           localStorage.removeItem('dapcode_user');
-          sessionStorage.setItem(
-            'dapcode_ban_info',
-            JSON.stringify({ reason, email })
-          );
           redirectBack(0);
           window.dispatchEvent(
             new CustomEvent('dapcode-user-banned', { detail: { reason, email } })
@@ -71,36 +72,33 @@ export default function AuthCallbackPage() {
         const jwtToken = searchParams.get('token');
         if (jwtToken) {
           localStorage.setItem('dapcode_token', jwtToken);
-          try {
-            const userRes = await getCurrentUser();
-            let userData = userRes?.data || userRes;
-            if (userData && userData.data && typeof userData.data === 'object') {
-              userData = userData.data;
-            }
-            if (userData) {
-              if (!userData.name && userData.username) userData.name = userData.username;
-              localStorage.setItem('dapcode_user', JSON.stringify(userData));
-            }
-          } catch (e) {
-            console.warn('Không thể tải profile ngay:', e);
-          }
+          const userRes = await getCurrentUser();
           if (cancelled) return;
+          if (!localStorage.getItem('dapcode_token')) {
+            throw new Error('Phiên đăng nhập không hợp lệ hoặc đã hết hạn.');
+          }
+          let userData = userRes?.data || userRes;
+          if (userData && userData.data && typeof userData.data === 'object') {
+            userData = userData.data;
+          }
+          if (!userData || (!userData.id && !userData.email && !userData.username)) {
+            throw new Error('Không thể tải thông tin tài khoản.');
+          }
+          if (!userData.name && userData.username) userData.name = userData.username;
+          localStorage.setItem('dapcode_user', JSON.stringify(userData));
           setStatus('success');
           redirectBack(500);
           return;
         }
 
         let idToken = null;
-
         if (location.hash) {
           const hashParams = new URLSearchParams(location.hash.replace(/^#/, ''));
           idToken = hashParams.get('id_token');
         }
-
         if (!idToken && searchParams.has('id_token')) {
           idToken = searchParams.get('id_token');
         }
-
         if (!idToken) {
           throw new Error('Không tìm thấy Google ID Token trong URL phản hồi.');
         }
@@ -123,21 +121,10 @@ export default function AuthCallbackPage() {
         }
       } catch (err) {
         if (cancelled) return;
-        console.error('Lỗi xác thực OAuth:', err);
+        localStorage.removeItem('dapcode_token');
+        localStorage.removeItem('dapcode_user');
         if (err.response?.data?.code === 1008) {
-          const reason =
-            err.response?.data?.message ||
-            'Vi phạm quy định và điều khoản sử dụng của hệ thống.';
-          localStorage.removeItem('dapcode_token');
-          localStorage.removeItem('dapcode_user');
-          sessionStorage.setItem(
-            'dapcode_ban_info',
-            JSON.stringify({ reason })
-          );
           redirectBack(0);
-          window.dispatchEvent(
-            new CustomEvent('dapcode-user-banned', { detail: { reason } })
-          );
           return;
         }
         setStatus('error');
@@ -153,9 +140,9 @@ export default function AuthCallbackPage() {
       cancelled = true;
       if (redirectTimer) clearTimeout(redirectTimer);
     };
-  }, [location, navigate]);
+  }, [location, navigate, returnUrl]);
 
-  const isReturningToProblem = returnUrlRef.current?.startsWith('/problems/');
+  const isReturningToProblem = returnUrl?.startsWith('/problems/');
 
   return (
     <div className="min-vh-100 d-flex align-items-center justify-content-center bg-canvas p-3">
@@ -204,9 +191,8 @@ export default function AuthCallbackPage() {
             <button
               type="button"
               onClick={() => {
-                const targetUrl = returnUrlRef.current || '/roadmap';
                 clearSavedReturnUrl();
-                navigate(targetUrl, { replace: true });
+                navigate(returnUrl || '/roadmap', { replace: true });
               }}
               className="btn btn-sm btn-contrast mt-1 px-3 py-2 fs-xs"
             >

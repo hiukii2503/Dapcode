@@ -1,4 +1,3 @@
-import React from 'react';
 import { NavLink, Link, Outlet, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -27,19 +26,21 @@ export default function AdminLayout() {
   const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
-  let me = null;
-  try {
-    me = JSON.parse(localStorage.getItem('dapcode_user') || 'null');
-  } catch {
-    me = null;
-  }
+  const readMe = () => {
+    try {
+      return JSON.parse(localStorage.getItem('dapcode_user') || 'null');
+    } catch {
+      return null;
+    }
+  };
+  const me = readMe();
   const name = me?.username || me?.name || me?.email?.split('@')[0] || 'Admin';
 
   const logout = () => {
     localStorage.removeItem('dapcode_user');
     localStorage.removeItem('dapcode_token');
-    navigate('/admin');
-    window.location.reload();
+    window.dispatchEvent(new Event('dapcode-auth-change'));
+    navigate('/admin', { replace: true });
   };
 
   const linkCls = ({ isActive }) => `side-link ${isActive ? 'active' : ''}`;
@@ -81,12 +82,12 @@ export default function AdminLayout() {
               {isDark ? <Sun size={18} className="flex-shrink-0" /> : <Moon size={18} className="flex-shrink-0" />}
               <span className="d-none d-md-inline">{isDark ? 'Chế độ sáng' : 'Chế độ tối'}</span>
             </button>
-            <div className="d-flex align-items-center gap-2 rounded-2 px-3 py-1">
+            <div className="d-flex flex-column flex-md-row align-items-center gap-2 rounded-2 px-md-3 py-1">
               <div className="avatar avatar-sm">
                 {me?.avatarUrl ? <img src={me.avatarUrl} alt={name} referrerPolicy="no-referrer" /> : name.charAt(0).toUpperCase()}
               </div>
               <span className="d-none d-md-inline flex-grow-1 min-w-0 text-truncate">{name}</span>
-              <button type="button" onClick={logout} title="Đăng xuất" className="icon-btn icon-btn-danger d-none d-md-inline-flex">
+              <button type="button" onClick={logout} title="Đăng xuất" className="icon-btn icon-btn-danger">
                 <LogOut size={16} />
               </button>
             </div>

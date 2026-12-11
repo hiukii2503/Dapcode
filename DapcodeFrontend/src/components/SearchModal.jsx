@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Modal, Spinner } from 'react-bootstrap';
 import { Search, CornerDownLeft } from 'lucide-react';
@@ -8,49 +8,50 @@ import { getProblems } from '../api/problems';
 export default function SearchModal({ isOpen, onClose, problems: initialProblems }) {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [problems, setProblems] = useState(initialProblems || []);
+  const [fetchedProblems, setFetchedProblems] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const inputRef = useRef(null);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    if (isOpen) {
-      if (!initialProblems || initialProblems.length === 0) {
-        setIsLoading(true);
-        getProblems({ size: 250 })
-          .then((res) => {
-            const list = res?.data?.content || res?.content || res?.data || [];
-            if (Array.isArray(list)) {
-              setProblems(list);
-            }
-          })
-          .catch((err) => {
-            console.error('Lỗi khi tải danh sách bài tập:', err);
-          })
-          .finally(() => {
-            setIsLoading(false);
-          });
-      } else {
-        setProblems(initialProblems);
-      }
-    }
-  }, [isOpen, initialProblems]);
+  const hasInitial = Boolean(initialProblems && initialProblems.length > 0);
+  const problems = hasInitial ? initialProblems : fetchedProblems;
 
-  const filteredProblems = query.trim() === ''
+  useEffect(() => {
+    if (!isOpen || hasInitial) return;
+    let cancelled = false;
+    setIsLoading(true);
+    getProblems({ size: 1000 })
+      .then((res) => {
+        if (cancelled) return;
+        const list = res?.data?.content || res?.content || res?.data || [];
+        if (Array.isArray(list)) {
+          setFetchedProblems(list);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, hasInitial]);
+
+  const cleanQuery = query.trim().toLowerCase();
+  const filteredProblems = cleanQuery === ''
     ? problems.slice(0, 10)
     : problems.filter(
         (p) =>
-          p.title?.toLowerCase().includes(query.toLowerCase()) ||
-          p.category?.toLowerCase().includes(query.toLowerCase()) ||
-          p.slug?.toLowerCase().includes(query.toLowerCase())
+          p.title?.toLowerCase().includes(cleanQuery) ||
+          p.category?.toLowerCase().includes(cleanQuery) ||
+          p.slug?.toLowerCase().includes(cleanQuery)
       ).slice(0, 12);
 
-  useEffect(() => {
-    if (isOpen) {
-      setQuery('');
-      setSelectedIndex(0);
-    }
-  }, [isOpen]);
+  const handleClose = () => {
+    setQuery('');
+    setSelectedIndex(0);
+    onClose();
+  };
 
   const handleInputKeyDown = (e) => {
     if (e.key === 'ArrowDown') {
@@ -63,7 +64,7 @@ export default function SearchModal({ isOpen, onClose, problems: initialProblems
       e.preventDefault();
       const target = filteredProblems[selectedIndex];
       if (target) {
-        onClose();
+        handleClose();
         navigate(`/problems/${target.slug}`);
       }
     }
@@ -72,7 +73,7 @@ export default function SearchModal({ isOpen, onClose, problems: initialProblems
   return (
     <Modal
       show={isOpen}
-      onHide={onClose}
+      onHide={handleClose}
       onEntered={() => inputRef.current?.focus()}
       dialogClassName="mt-5 pt-sm-5"
       contentClassName="overflow-hidden"
@@ -92,7 +93,7 @@ export default function SearchModal({ isOpen, onClose, problems: initialProblems
           className="form-control flex-grow-1 border-0 bg-transparent shadow-none p-0"
         />
         {isLoading && <Spinner animation="border" size="sm" className="text-body-secondary" />}
-        <button type="button" className="btn-close" aria-label="Đóng" onClick={onClose} />
+        <button type="button" className="btn-close" aria-label="Đóng" onClick={handleClose} />
       </div>
 
       <div className="overflow-y-auto p-2" style={{ maxHeight: 320 }}>
@@ -103,7 +104,7 @@ export default function SearchModal({ isOpen, onClose, problems: initialProblems
               <div
                 key={problem.slug || problem.id}
                 onClick={() => {
-                  onClose();
+                  handleClose();
                   navigate(`/problems/${problem.slug}`);
                 }}
                 onMouseEnter={() => setSelectedIndex(idx)}

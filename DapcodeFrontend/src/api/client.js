@@ -22,7 +22,9 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response.data,
   (error) => {
-    if (error.response && error.response.status === 401) {
+    const reqUrl = error.config?.url || '';
+    const isAuthEndpoint = reqUrl.startsWith('/auth/') || reqUrl.includes('/api/v1/auth/');
+    if (error.response && error.response.status === 401 && !isAuthEndpoint) {
       localStorage.removeItem('dapcode_token');
       localStorage.removeItem('dapcode_user');
       window.dispatchEvent(new Event('dapcode-auth-change'));

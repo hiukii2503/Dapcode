@@ -1,10 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { Spinner } from 'react-bootstrap';
 import {
   Shield,
   ShieldAlert,
-  ShieldCheck,
   ArrowLeft,
   User,
   Lock,
@@ -18,7 +17,7 @@ import { getCurrentUser, loginAdmin } from '../api/auth';
 import DapcodeLogo from './DapcodeLogo';
 
 export default function AdminRoute({ children }) {
-  const [state, setState] = useState('checking'); // 'checking' | 'ok' | 'denied'
+  const [state, setState] = useState(() => (localStorage.getItem('dapcode_token') ? 'checking' : 'denied'));
   const [currentUser, setCurrentUser] = useState(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -26,43 +25,57 @@ export default function AdminRoute({ children }) {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
-  const checkAdminAuth = () => {
+  const verifyAdmin = useCallback(async (isCancelled = () => false) => {
     const token = localStorage.getItem('dapcode_token');
-
     if (!token) {
       localStorage.removeItem('dapcode_user');
-      setCurrentUser(null);
-      setState('denied');
+      if (!isCancelled()) {
+        setCurrentUser(null);
+        setState('denied');
+      }
       return;
     }
 
-    getCurrentUser()
-      .then((res) => {
-        const u = res?.data || res;
-        if (u && u.role === 'ROLE_ADMIN') {
-          localStorage.setItem('dapcode_user', JSON.stringify(u));
-          setCurrentUser(u);
-          setState('ok');
-        } else {
-          setCurrentUser(u);
-          setState('denied');
-        }
-      })
-      .catch(() => {
+    try {
+      const res = await getCurrentUser();
+      if (isCancelled()) return;
+      const u = res?.data || res;
+      if (u && u.role === 'ROLE_ADMIN') {
+        localStorage.setItem('dapcode_user', JSON.stringify(u));
+        setCurrentUser(u);
+        setState('ok');
+      } else {
+        setCurrentUser(u || null);
+        setState('denied');
+      }
+    } catch (err) {
+      if (isCancelled()) return;
+      const status = err?.response?.status;
+      if (status === 401 || status === 403) {
         localStorage.removeItem('dapcode_token');
         localStorage.removeItem('dapcode_user');
         setCurrentUser(null);
-        setState('denied');
-      });
-  };
+      } else {
+        setErrorMessage('Không thể kết nối máy chủ để xác thực quyền quản trị.');
+      }
+      setState('denied');
+    }
+  }, []);
 
   useEffect(() => {
-    checkAdminAuth();
-  }, []);
+    let cancelled = false;
+    const run = () => verifyAdmin(() => cancelled);
+    run();
+    window.addEventListener('dapcode-auth-change', run);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('dapcode-auth-change', run);
+    };
+  }, [verifyAdmin]);
 
   const handlePasswordLogin = async (e) => {
     if (e) e.preventDefault();
-    if (!username.trim() || !password.trim()) {
+    if (!username.trim() || !password) {
       setErrorMessage('Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu!');
       return;
     }
@@ -71,7 +84,7 @@ export default function AdminRoute({ children }) {
     setErrorMessage('');
 
     try {
-      const res = await loginAdmin(username.trim(), password.trim());
+      const res = await loginAdmin(username.trim(), password);
       const data = res?.data || res;
 
       if (data && data.token) {
@@ -84,11 +97,11 @@ export default function AdminRoute({ children }) {
         setCurrentUser(userObj);
         setIsLoading(false);
         setState('ok');
+        window.dispatchEvent(new Event('dapcode-auth-change'));
         return;
       }
       throw new Error('Không nhận được token xác thực quản trị viên.');
     } catch (err) {
-      console.error('Lỗi đăng nhập admin:', err);
       const msg =
         err?.response?.data?.message ||
         err?.message ||
@@ -108,8 +121,11 @@ export default function AdminRoute({ children }) {
   const handleGoogleLogin = () => {
     setIsLoading(true);
     setErrorMessage('');
-    sessionStorage.setItem('dapcode_auth_return', window.location.pathname);
-    window.location.href = 'http://localhost:8080/oauth2/authorization/google';
+    const returnUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    sessionStorage.setItem('dapcode_auth_return', returnUrl);
+    localStorage.setItem('dapcode_auth_return', returnUrl);
+    const backendOrigin = import.meta.env.VITE_BACKEND_URL || '';
+    window.location.href = `${backendOrigin}/oauth2/authorization/google`;
   };
 
   const handleLogoutOtherAccount = () => {
@@ -118,6 +134,7 @@ export default function AdminRoute({ children }) {
     setCurrentUser(null);
     setErrorMessage('');
     setState('denied');
+    window.dispatchEvent(new Event('dapcode-auth-change'));
   };
 
   if (state === 'checking') {

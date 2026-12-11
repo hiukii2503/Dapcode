@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Dropdown } from 'react-bootstrap';
 import { Search, Flame, Sun, Moon, LogOut, User, Shield } from 'lucide-react';
@@ -68,17 +68,16 @@ export default function Navbar() {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     const token = localStorage.getItem('dapcode_token');
     if (!token) {
-      if (user) {
-        localStorage.removeItem('dapcode_user');
-        setUser(null);
-      }
+      localStorage.removeItem('dapcode_user');
       return;
     }
 
     getCurrentUser()
       .then((res) => {
+        if (cancelled || !localStorage.getItem('dapcode_token')) return;
         let userData = res?.data || res;
         if (userData && userData.data && typeof userData.data === 'object') {
           userData = userData.data;
@@ -87,10 +86,14 @@ export default function Navbar() {
           if (!userData.name && userData.username) userData.name = userData.username;
           localStorage.setItem('dapcode_user', JSON.stringify(userData));
           setUser(userData);
+          window.dispatchEvent(new Event('dapcode-auth-change'));
         }
       })
-      .catch(() => {
-      });
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleLogout = () => {
@@ -184,7 +187,6 @@ export default function Navbar() {
         onClose={() => setIsAuthOpen(false)}
         onLoginSuccess={(u) => {
           setUser(u);
-          window.dispatchEvent(new Event('dapcode-auth-change'));
         }}
       />
       <StreakModal isOpen={isStreakOpen} onClose={() => setIsStreakOpen(false)} streakCount={displayStreak} />

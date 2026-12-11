@@ -1,30 +1,30 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Modal } from 'react-bootstrap';
 import { ShieldAlert, AlertTriangle, Mail } from 'lucide-react';
 
+function readInitialBan() {
+  try {
+    const raw = sessionStorage.getItem('dapcode_ban_info');
+    if (raw) {
+      sessionStorage.removeItem('dapcode_ban_info');
+      const parsed = JSON.parse(raw);
+      return {
+        reason: parsed?.reason || 'Vi phạm quy định và điều khoản sử dụng của hệ thống.',
+        email: parsed?.email || null,
+      };
+    }
+  } catch {
+    sessionStorage.removeItem('dapcode_ban_info');
+  }
+  return null;
+}
+
 export default function BannedModal() {
-  const [banInfo, setBanInfo] = useState(null);
+  const [banInfo, setBanInfo] = useState(readInitialBan);
 
   useEffect(() => {
-    const checkStoredBan = () => {
-      try {
-        const raw = sessionStorage.getItem('dapcode_ban_info');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          sessionStorage.removeItem('dapcode_ban_info');
-          setBanInfo({
-            reason: parsed?.reason || 'Vi phạm quy định và điều khoản sử dụng của hệ thống.',
-            email: parsed?.email || null,
-          });
-        }
-      } catch {
-        sessionStorage.removeItem('dapcode_ban_info');
-      }
-    };
-
-    checkStoredBan();
-
     const handleBannedEvent = (e) => {
+      sessionStorage.removeItem('dapcode_ban_info');
       const detail = e?.detail || {};
       setBanInfo({
         reason: detail.reason || 'Vi phạm quy định và điều khoản sử dụng của hệ thống.',
@@ -37,6 +37,7 @@ export default function BannedModal() {
   }, []);
 
   const handleClose = () => {
+    sessionStorage.removeItem('dapcode_ban_info');
     setBanInfo(null);
   };
 

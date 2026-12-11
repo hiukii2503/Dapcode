@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Spinner } from 'react-bootstrap';
 import { Search, CheckCircle2, Shuffle, X } from 'lucide-react';
@@ -50,70 +50,70 @@ export default function ProblemsPage() {
     totalPages: 1,
   });
   const [isPageLoading, setIsPageLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [selectedNode, setSelectedNode] = useState(null);
-
   const [completedSlugs, setCompletedSlugs] = useState(new Set());
+  const solvedReqIdRef = useRef(0);
 
-  const loadSolvedSlugs = () => {
-    const token = localStorage.getItem('dapcode_token');
-    const userKey = getUserCompletedKey();
-    if (!token) {
-      setCompletedSlugs(new Set());
-      return;
-    }
-
-    getSolvedSlugs()
-      .then((res) => {
-        const slugs = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
-        const merged = new Set(slugs);
-        if (userKey) {
-          localStorage.setItem(userKey, JSON.stringify(Array.from(merged)));
-        }
-        setCompletedSlugs(merged);
-      })
-      .catch(() => {
-        if (userKey) {
-          try {
-            setCompletedSlugs(new Set(JSON.parse(localStorage.getItem(userKey) || '[]')));
-            return;
-          } catch {
-          }
-        }
-        setCompletedSlugs(new Set());
-      });
-  };
+  useEffect(() => {
+    if (!isGraph) setSelectedNode(null);
+  }, [isGraph]);
 
   useEffect(() => {
     localStorage.removeItem('dapcode_completed');
+
+    const loadSolvedSlugs = () => {
+      const reqId = ++solvedReqIdRef.current;
+      const token = localStorage.getItem('dapcode_token');
+      const userKey = getUserCompletedKey();
+      if (!token) {
+        setCompletedSlugs(new Set());
+        return;
+      }
+
+      getSolvedSlugs()
+        .then((res) => {
+          if (reqId !== solvedReqIdRef.current || !localStorage.getItem('dapcode_token')) return;
+          const slugs = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+          const next = new Set(slugs);
+          if (userKey) {
+            localStorage.setItem(userKey, JSON.stringify(Array.from(next)));
+          }
+          setCompletedSlugs(next);
+        })
+        .catch(() => {
+          if (reqId !== solvedReqIdRef.current || !localStorage.getItem('dapcode_token')) return;
+          if (userKey) {
+            try {
+              setCompletedSlugs(new Set(JSON.parse(localStorage.getItem(userKey) || '[]')));
+              return;
+            } catch {
+              setCompletedSlugs(new Set());
+              return;
+            }
+          }
+          setCompletedSlugs(new Set());
+        });
+    };
+
     loadSolvedSlugs();
-
-    const handleAuthChange = () => loadSolvedSlugs();
-    window.addEventListener('dapcode-auth-change', handleAuthChange);
-    return () => window.removeEventListener('dapcode-auth-change', handleAuthChange);
+    window.addEventListener('dapcode-auth-change', loadSolvedSlugs);
+    return () => window.removeEventListener('dapcode-auth-change', loadSolvedSlugs);
   }, []);
-
-  const toggleComplete = (slug) => {
-    const userKey = getUserCompletedKey();
-    if (!userKey) return;
-    setCompletedSlugs((prev) => {
-      const next = new Set(prev);
-      if (next.has(slug)) next.delete(slug);
-      else next.add(slug);
-      localStorage.setItem(userKey, JSON.stringify(Array.from(next)));
-      return next;
-    });
-  };
 
   useEffect(() => {
     let isMounted = true;
     setIsLoading(true);
-    getProblems({ size: 250 })
+    setLoadError('');
+    getProblems({ size: 1000 })
       .then((res) => {
         if (!isMounted) return;
         const items = res?.data?.content || res?.content || res?.data || [];
         if (Array.isArray(items)) setAllProblems(items);
       })
-      .catch((err) => console.error('Không thể kết nối tới backend:', err))
+      .catch(() => {
+        if (isMounted) setLoadError('Không thể tải danh sách bài tập từ máy chủ.');
+      })
       .finally(() => {
         if (isMounted) setIsLoading(false);
       });
@@ -126,6 +126,7 @@ export default function ProblemsPage() {
     if (isGraph || selectedStatus !== 'ALL') return;
     let isMounted = true;
     setIsPageLoading(true);
+    setLoadError('');
     getProblems({
       page,
       size: pageSize,
@@ -141,7 +142,9 @@ export default function ProblemsPage() {
         const totalPages = typeof data.totalPages === 'number' ? data.totalPages : Math.max(1, Math.ceil(totalElements / pageSize));
         setPagedData({ content, totalElements, totalPages });
       })
-      .catch((err) => console.error('Không thể tải trang bài tập:', err))
+      .catch(() => {
+        if (isMounted) setLoadError('Không thể tải trang bài tập. Vui lòng thử lại.');
+      })
       .finally(() => {
         if (isMounted) setIsPageLoading(false);
       });
@@ -177,9 +180,14 @@ export default function ProblemsPage() {
   const totalPages = useServerPaging
     ? Math.max(1, pagedData.totalPages)
     : Math.max(1, Math.ceil(statusFiltered.length / pageSize));
+  const safePage = Math.min(page, totalPages - 1);
   const pageItems = useServerPaging
     ? pagedData.content
-    : statusFiltered.slice(page * pageSize, (page + 1) * pageSize);
+    : statusFiltered.slice(safePage * pageSize, (safePage + 1) * pageSize);
+  const solvedInCatalog = useMemo(
+    () => allProblems.filter((p) => completedSlugs.has(p.slug)).length,
+    [allProblems, completedSlugs]
+  );
 
   const indexOf = (p, idx) => {
     const found = allProblems.findIndex((x) => x.slug === p.slug);
@@ -226,7 +234,7 @@ export default function ProblemsPage() {
                 </p>
               </div>
               <span className="text-body-secondary">
-                {completedSlugs.size}/{allProblems.length} Solved
+                {solvedInCatalog}/{allProblems.length} Solved
               </span>
             </div>
             <RoadmapGraph
@@ -338,7 +346,7 @@ export default function ProblemsPage() {
 
                 <div className="px-3 pb-1 d-flex align-items-center justify-content-between text-body-secondary">
                   <div>
-                    <span className="text-success fw-medium">{completedSlugs.size}</span>
+                    <span className="text-success fw-medium">{solvedInCatalog}</span>
                     <span> / {allProblems.length} Solved</span>
                   </div>
                   {isPageLoading && useServerPaging && (
@@ -348,6 +356,12 @@ export default function ProblemsPage() {
                     </span>
                   )}
                 </div>
+
+                {loadError && (
+                  <div className="mx-3 mt-2 alert alert-danger py-2 px-3 fs-xs mb-0">
+                    {loadError}
+                  </div>
+                )}
 
                 <table className="table table-striped table-hover align-middle mt-1 mb-0">
                   <thead>
@@ -364,18 +378,16 @@ export default function ProblemsPage() {
                       return (
                         <tr key={p.slug || p.id}>
                           <td className="ps-3">
-                            <button
-                              type="button"
-                              onClick={() => toggleComplete(p.slug)}
-                              className="d-inline-flex border-0 bg-transparent p-0 cursor-pointer"
-                              title={solved ? 'Solved' : 'Mark as solved'}
+                            <span
+                              className="d-inline-flex align-items-center"
+                              title={solved ? 'Đã giải (Accepted)' : 'Chưa giải'}
                             >
                               {solved ? (
                                 <CheckCircle2 size={18} className="text-success" />
                               ) : (
                                 <span className="d-block" style={{ width: 18, height: 18 }} />
                               )}
-                            </button>
+                            </span>
                           </td>
                           <td>
                             <Link to={`/problems/${p.slug}`} className="link-body-emphasis text-decoration-none">
@@ -401,7 +413,7 @@ export default function ProblemsPage() {
                 </table>
 
                 <PaginationBar
-                  page={page}
+                  page={safePage}
                   totalPages={totalPages}
                   totalElements={totalElements}
                   pageSize={pageSize}
@@ -428,7 +440,6 @@ export default function ProblemsPage() {
         onClose={() => setSelectedNode(null)}
         problems={allProblems}
         completedSlugs={completedSlugs}
-        onToggleComplete={toggleComplete}
       />
     </div>
   );

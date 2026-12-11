@@ -1,4 +1,3 @@
-import React from 'react';
 import { Link } from 'react-router-dom';
 import { Offcanvas } from 'react-bootstrap';
 import { Check, ExternalLink, Trophy } from 'lucide-react';
@@ -53,16 +52,28 @@ export default function RoadmapTopicDrawer({
                 }`}
               >
                 <div className="d-flex align-items-center gap-3 min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => onToggleComplete(problem.slug)}
-                    className={`d-flex flex-shrink-0 align-items-center justify-content-center rounded-1 border p-0 cursor-pointer ${
-                      isCompleted ? 'bg-success border-success text-white' : 'bg-surface'
-                    }`}
-                    style={{ width: 18, height: 18 }}
-                  >
-                    <Check size={12} className={isCompleted ? '' : 'invisible'} />
-                  </button>
+                  {onToggleComplete ? (
+                    <button
+                      type="button"
+                      onClick={() => onToggleComplete(problem.slug)}
+                      className={`d-flex flex-shrink-0 align-items-center justify-content-center rounded-1 border p-0 cursor-pointer ${
+                        isCompleted ? 'bg-success border-success text-white' : 'bg-surface'
+                      }`}
+                      style={{ width: 18, height: 18 }}
+                    >
+                      <Check size={12} className={isCompleted ? '' : 'invisible'} />
+                    </button>
+                  ) : (
+                    <span
+                      className={`d-flex flex-shrink-0 align-items-center justify-content-center rounded-1 border ${
+                        isCompleted ? 'bg-success border-success text-white' : 'bg-surface'
+                      }`}
+                      style={{ width: 18, height: 18 }}
+                      title={isCompleted ? 'Đã giải (Accepted)' : 'Chưa giải'}
+                    >
+                      <Check size={12} className={isCompleted ? '' : 'invisible'} />
+                    </span>
+                  )}
 
                   <Link
                     to={`/problems/${problem.slug}`}

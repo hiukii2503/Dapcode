@@ -1,17 +1,17 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Spinner as BsSpinner } from 'react-bootstrap';
 import { Plus, Search, Pencil, Trash2, FlaskConical, History, Code2 } from 'lucide-react';
 import {
   adminGetProblems,
+  adminGetProblemById,
   adminGetProblemSubmissions,
-  getProblemDetail,
   createProblem,
   updateProblem,
   deleteProblem,
   errMsg,
 } from '../../api/admin';
-import { getProblems, clearProblemsCache } from '../../api/problems';
+import { clearProblemsCache } from '../../api/problems';
 import MarkdownRenderer from '../../components/MarkdownRenderer';
 import DifficultyBadge from '../../components/DifficultyBadge';
 import {
@@ -65,15 +65,18 @@ function ProblemEditor({ open, problem, categories, onClose, onSaved }) {
 
   useEffect(() => {
     if (!open) return;
+    let cancelled = false;
     setTab('description');
     setLang('python');
     if (!problem) {
       setForm(emptyForm);
+      setLoading(false);
       return;
     }
     setLoading(true);
-    getProblemDetail(problem.slug)
-      .then((d) =>
+    adminGetProblemById(problem.id)
+      .then((d) => {
+        if (cancelled) return;
         setForm({
           title: d.title || '',
           slug: d.slug || '',
@@ -81,18 +84,23 @@ function ProblemEditor({ open, problem, categories, onClose, onSaved }) {
           category: d.category || '',
           timeLimitMs: d.timeLimitMs ?? 2000,
           memoryMb: Math.round((d.memoryLimitKb ?? 262144) / 1024),
-          isPublished: undefined,
+          isPublished: d.isPublished ?? d.published ?? true,
           description: d.descriptionMarkdown || '',
           code: { python: '', java: '', cpp: '', ...(d.starterCode || {}) },
-        })
-      )
+        });
+      })
       .catch((e) => {
+        if (cancelled) return;
         toast.push('error', errMsg(e, 'Không tải được chi tiết bài tập'));
         onClose();
       })
-      .finally(() => setLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, problem]);
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, problem, toast, onClose]);
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -192,19 +200,19 @@ function ProblemEditor({ open, problem, categories, onClose, onSaved }) {
             </div>
             <div className="col-12 col-md-3">
               <Field label="Giới hạn thời gian (ms)">
-                <input type="number" min={100} className={inputCls} value={form.timeLimitMs} onChange={(e) => set('timeLimitMs', e.target.value)} />
+                <input type="number" min={100} max={15000} className={inputCls} value={form.timeLimitMs} onChange={(e) => set('timeLimitMs', e.target.value)} />
               </Field>
             </div>
             <div className="col-12 col-md-3">
               <Field label="Giới hạn bộ nhớ (MB)">
-                <input type="number" min={16} className={inputCls} value={form.memoryMb} onChange={(e) => set('memoryMb', e.target.value)} />
+                <input type="number" min={16} max={2560} className={inputCls} value={form.memoryMb} onChange={(e) => set('memoryMb', e.target.value)} />
               </Field>
             </div>
             <div className="col-12 col-md-3 d-flex align-items-end pb-2">
               <Toggle
                 checked={form.isPublished ?? true}
                 onChange={(v) => set('isPublished', v)}
-                label={form.isPublished === undefined ? 'Giữ nguyên xuất bản' : form.isPublished ? 'Công khai' : 'Bản nháp'}
+                label={form.isPublished ? 'Công khai' : 'Bản nháp'}
               />
             </div>
           </div>
@@ -281,6 +289,7 @@ function ProblemSubmissionsDialog({ open, problem, onClose }) {
 
   useEffect(() => {
     if (open) {
+      setData(null);
       setStatus('');
       setPage(0);
       setExpandedId(null);
@@ -455,26 +464,29 @@ export default function AdminProblemsPage() {
   const [search, setSearch] = useState('');
   const [difficulty, setDifficulty] = useState('');
   const [category, setCategory] = useState('');
+  const [publishedFilter, setPublishedFilter] = useState('');
   const [categories, setCategories] = useState([]);
   const [editor, setEditor] = useState({ open: false, problem: null });
   const [submissionsProblem, setSubmissionsProblem] = useState(null);
   const [toDelete, setToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const reqIdRef = useRef(0);
 
-  useEffect(() => {
-    getProblems({ size: 250 })
+  const loadCategories = useCallback(() => {
+    adminGetProblems({ size: 1000 })
       .then((res) => {
-        const items = res?.data?.content || res?.content || res?.data || [];
-        setCategories([...new Set(items.map((p) => p.category).filter(Boolean))]);
+        const items = res?.content || [];
+        setCategories([...new Set(items.map((p) => p.category).filter(Boolean))].sort());
       })
-      .catch(() => { });
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
-    setPage(0);
-  }, [search, difficulty, category]);
+    loadCategories();
+  }, [loadCategories]);
 
   const load = useCallback(() => {
+    const reqId = ++reqIdRef.current;
     setLoading(true);
     adminGetProblems({
       page,
@@ -482,11 +494,25 @@ export default function AdminProblemsPage() {
       search: search.trim() || undefined,
       difficulty: difficulty || undefined,
       category: category || undefined,
+      isPublished: publishedFilter === '' ? undefined : publishedFilter === 'true',
     })
-      .then(setData)
-      .catch((e) => toast.push('error', errMsg(e, 'Không tải được danh sách bài tập')))
-      .finally(() => setLoading(false));
-  }, [page, search, difficulty, category]);
+      .then((res) => {
+        if (reqId !== reqIdRef.current) return;
+        if ((res?.content?.length || 0) === 0 && page > 0 && (res?.totalPages || 0) > 0) {
+          setPage(Math.max(0, res.totalPages - 1));
+          return;
+        }
+        setData(res);
+      })
+      .catch((e) => {
+        if (reqId === reqIdRef.current) {
+          toast.push('error', errMsg(e, 'Không tải được danh sách bài tập'));
+        }
+      })
+      .finally(() => {
+        if (reqId === reqIdRef.current) setLoading(false);
+      });
+  }, [page, search, difficulty, category, publishedFilter, toast]);
 
   useEffect(() => {
     load();
@@ -500,6 +526,7 @@ export default function AdminProblemsPage() {
       toast.push('success', 'Đã xóa bài tập');
       setToDelete(null);
       load();
+      loadCategories();
     } catch (e) {
       toast.push('error', errMsg(e));
     } finally {
@@ -531,20 +558,49 @@ export default function AdminProblemsPage() {
               style={{ width: 256 }}
               placeholder="Tìm theo tiêu đề, slug..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(0);
+              }}
             />
           </div>
-          <select className={`${selectCls} w-auto`} value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
+          <select
+            className={`${selectCls} w-auto`}
+            value={difficulty}
+            onChange={(e) => {
+              setDifficulty(e.target.value);
+              setPage(0);
+            }}
+          >
             <option value="">Mọi độ khó</option>
             <option>Easy</option>
             <option>Medium</option>
             <option>Hard</option>
           </select>
-          <select className={`${selectCls} w-auto`} value={category} onChange={(e) => setCategory(e.target.value)}>
+          <select
+            className={`${selectCls} w-auto`}
+            value={category}
+            onChange={(e) => {
+              setCategory(e.target.value);
+              setPage(0);
+            }}
+          >
             <option value="">Mọi chủ đề</option>
             {categories.map((c) => (
               <option key={c}>{c}</option>
             ))}
+          </select>
+          <select
+            className={`${selectCls} w-auto`}
+            value={publishedFilter}
+            onChange={(e) => {
+              setPublishedFilter(e.target.value);
+              setPage(0);
+            }}
+          >
+            <option value="">Mọi trạng thái</option>
+            <option value="true">Công khai</option>
+            <option value="false">Bản nháp</option>
           </select>
         </div>
 
@@ -558,38 +614,45 @@ export default function AdminProblemsPage() {
                   <th className="ps-4">Tiêu đề</th>
                   <th className="d-none d-md-table-cell">Chủ đề</th>
                   <th>Độ khó</th>
+                  <th className="d-none d-sm-table-cell">Trạng thái</th>
                   <th className="pe-4 text-end">Thao tác</th>
                 </tr>
               </thead>
               <tbody className={loading ? 'opacity-50' : ''}>
-                {items.map((p) => (
-                  <tr key={p.id}>
-                    <td className="ps-4">
-                      <div className="fw-medium">{p.title}</div>
-                      <div className="font-monospace fs-xs text-body-secondary">{p.slug}</div>
-                    </td>
-                    <td className="d-none d-md-table-cell text-body-secondary">{p.category}</td>
-                    <td>
-                      <DifficultyBadge difficulty={p.difficulty} size="xs" />
-                    </td>
-                    <td className="pe-4">
-                      <div className="d-flex align-items-center justify-content-end gap-1">
-                        <button type="button" title="Xem lượt làm của học viên" className={iconBtn} onClick={() => setSubmissionsProblem(p)}>
-                          <History size={16} />
-                        </button>
-                        <button type="button" title="Quản lý test case" className={iconBtn} onClick={() => navigate(`/admin/testcases?problemId=${p.id}`)}>
-                          <FlaskConical size={16} />
-                        </button>
-                        <button type="button" title="Chỉnh sửa" className={iconBtn} onClick={() => setEditor({ open: true, problem: p })}>
-                          <Pencil size={16} />
-                        </button>
-                        <button type="button" title="Xóa" className={`${iconBtn} icon-btn-danger`} onClick={() => setToDelete(p)}>
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {items.map((p) => {
+                  const isPub = p.isPublished ?? p.published ?? true;
+                  return (
+                    <tr key={p.id}>
+                      <td className="ps-4">
+                        <div className="fw-medium">{p.title}</div>
+                        <div className="font-monospace fs-xs text-body-secondary">{p.slug}</div>
+                      </td>
+                      <td className="d-none d-md-table-cell text-body-secondary">{p.category}</td>
+                      <td>
+                        <DifficultyBadge difficulty={p.difficulty} size="xs" />
+                      </td>
+                      <td className="d-none d-sm-table-cell">
+                        <Badge tone={isPub ? 'green' : 'neutral'}>{isPub ? 'Công khai' : 'Bản nháp'}</Badge>
+                      </td>
+                      <td className="pe-4">
+                        <div className="d-flex align-items-center justify-content-end gap-1">
+                          <button type="button" title="Xem lượt làm của học viên" className={iconBtn} onClick={() => setSubmissionsProblem(p)}>
+                            <History size={16} />
+                          </button>
+                          <button type="button" title="Quản lý test case" className={iconBtn} onClick={() => navigate(`/admin/testcases?problemId=${p.id}`)}>
+                            <FlaskConical size={16} />
+                          </button>
+                          <button type="button" title="Chỉnh sửa" className={iconBtn} onClick={() => setEditor({ open: true, problem: p })}>
+                            <Pencil size={16} />
+                          </button>
+                          <button type="button" title="Xóa" className={`${iconBtn} icon-btn-danger`} onClick={() => setToDelete(p)}>
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -606,6 +669,7 @@ export default function AdminProblemsPage() {
         onSaved={() => {
           setEditor({ open: false, problem: null });
           load();
+          loadCategories();
         }}
       />
 

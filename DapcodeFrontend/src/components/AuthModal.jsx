@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Modal, Spinner } from 'react-bootstrap';
 import {
   Sparkles,
@@ -141,7 +141,8 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess, promptMessa
     const returnUrl = currentPath.startsWith('/auth/callback') ? '/roadmap' : currentPath;
     sessionStorage.setItem('dapcode_auth_return', returnUrl);
     localStorage.setItem('dapcode_auth_return', returnUrl);
-    window.location.href = 'http://localhost:8080/oauth2/authorization/google';
+    const backendOrigin = import.meta.env.VITE_BACKEND_URL || '';
+    window.location.href = `${backendOrigin}/oauth2/authorization/google`;
   };
 
   const handleEmailLoginSubmit = async (e) => {

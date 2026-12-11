@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { Spinner } from 'react-bootstrap';
 import Navbar from '../components/Navbar';
@@ -26,11 +26,13 @@ export default function TheoryDetailPage() {
   const [errorMsg, setErrorMsg] = useState(null);
 
   useEffect(() => {
+    let cancelled = false;
     setIsLoading(true);
     setErrorMsg(null);
 
     getTheoryBySlug(slug)
       .then((res) => {
+        if (cancelled) return;
         const data = res?.data || res;
         if (data && data.slug) {
           setTheory(data);
@@ -38,26 +40,33 @@ export default function TheoryDetailPage() {
           setErrorMsg('Không tìm thấy nội dung bài giảng.');
         }
       })
-      .catch((err) => {
-        console.error('Lỗi khi tải chi tiết lý thuyết:', err);
+      .catch(() => {
+        if (cancelled) return;
         setErrorMsg('Không thể kết nối tới máy chủ backend.');
       })
       .finally(() => {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       });
+
+    return () => {
+      cancelled = true;
+    };
   }, [slug]);
 
   useEffect(() => {
+    let cancelled = false;
     getTheories()
       .then((res) => {
+        if (cancelled) return;
         const list = res?.data || res || [];
         if (Array.isArray(list)) {
           setAllTheories(list);
         }
       })
-      .catch((err) => {
-        console.error('Lỗi khi tải danh sách bài học:', err);
-      });
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const currentIndex = allTheories.findIndex((t) => t.slug === slug);
@@ -128,7 +137,7 @@ export default function TheoryDetailPage() {
                         }`}
                     >
                       <span className="fs-2xs font-monospace text-body-secondary">
-                        #{item.orderIndex || 1}
+                        #{item.orderIndex ?? 1}
                       </span>
                       <div className="min-w-0 flex-grow-1">
                         <div className="text-truncate">{item.title}</div>
@@ -182,7 +191,7 @@ export default function TheoryDetailPage() {
                     {theory.category}
                   </span>
                   <span className="fs-xs text-body-secondary font-monospace">
-                    Bài học #{theory.orderIndex || 1}
+                    Bài học #{theory.orderIndex ?? 1}
                   </span>
                 </div>
                 <h1 className="fs-2xl fw-semibold text-body-emphasis mb-0">

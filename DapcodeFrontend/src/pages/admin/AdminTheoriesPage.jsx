@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { Plus, Search, Pencil, Trash2, Eye, EyeOff } from 'lucide-react';
 import {
   adminGetTheories,
@@ -7,6 +7,7 @@ import {
   deleteTheory,
   errMsg,
 } from '../../api/admin';
+import { clearTheoriesCache } from '../../api/theories';
 import MarkdownRenderer from '../../components/MarkdownRenderer';
 import {
   Card,
@@ -103,9 +104,11 @@ function TheoryEditor({ open, theory, onClose, onSaved }) {
       };
       if (isEdit) {
         await updateTheory(theory.id, payload);
+        clearTheoriesCache();
         toast.push('success', 'Đã cập nhật bài học');
       } else {
         await createTheory(payload);
+        clearTheoriesCache();
         toast.push('success', 'Đã tạo bài học mới');
       }
       onSaved();
@@ -139,13 +142,14 @@ function TheoryEditor({ open, theory, onClose, onSaved }) {
             </Field>
           </div>
           <div className="col-12 col-sm-6">
-            <Field label="Slug URL" required hint="Định danh duy nhất trên thanh địa chỉ">
+            <Field label="Slug URL" required hint={isEdit ? 'Không đổi được slug' : 'Định danh duy nhất trên thanh địa chỉ'}>
               <input
                 type="text"
                 value={form.slug}
+                disabled={isEdit}
                 onChange={(e) => set('slug', e.target.value)}
                 placeholder="binary-search-toan-tap"
-                className={inputCls}
+                className={`${inputCls} ${isEdit ? 'opacity-75' : ''}`}
               />
             </Field>
           </div>
@@ -264,12 +268,17 @@ export default function AdminTheoriesPage() {
     loadTheories();
   }, [loadTheories]);
 
-  const categories = ['ALL', ...Array.from(new Set(theories.map((t) => t.category).filter(Boolean)))];
+  const categories = useMemo(
+    () => ['ALL', ...Array.from(new Set(theories.map((t) => t.category).filter(Boolean)))],
+    [theories]
+  );
+
+  const effectiveCategory = categories.includes(categoryFilter) ? categoryFilter : 'ALL';
 
   const filtered = theories.filter((t) => {
-    if (categoryFilter !== 'ALL' && t.category !== categoryFilter) return false;
+    if (effectiveCategory !== 'ALL' && t.category !== effectiveCategory) return false;
     if (search.trim()) {
-      const q = search.toLowerCase();
+      const q = search.trim().toLowerCase();
       return (
         (t.title || '').toLowerCase().includes(q) ||
         (t.slug || '').toLowerCase().includes(q) ||
@@ -284,6 +293,7 @@ export default function AdminTheoriesPage() {
     setDeleting(true);
     try {
       await deleteTheory(deleteId);
+      clearTheoriesCache();
       toast.push('success', 'Đã xóa bài giảng');
       setDeleteId(null);
       loadTheories();
@@ -328,7 +338,7 @@ export default function AdminTheoriesPage() {
               />
             </div>
             <select
-              value={categoryFilter}
+              value={effectiveCategory}
               onChange={(e) => setCategoryFilter(e.target.value)}
               className={`${selectCls} w-auto`}
             >
