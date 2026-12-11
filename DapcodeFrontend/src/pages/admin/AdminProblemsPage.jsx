@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { Fragment, useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Spinner as BsSpinner } from 'react-bootstrap';
 import { Plus, Search, Pencil, Trash2, FlaskConical, History, Code2 } from 'lucide-react';
@@ -383,7 +383,7 @@ function ProblemSubmissionsDialog({ open, problem, onClose }) {
                   const sid = s.submissionId || s.id;
                   const isExpanded = expandedId === sid;
                   return (
-                    <React.Fragment key={sid}>
+                    <Fragment key={sid}>
                       <tr>
                         <td>
                           <div className="d-flex align-items-center gap-2">
@@ -440,7 +440,7 @@ function ProblemSubmissionsDialog({ open, problem, onClose }) {
                           </td>
                         </tr>
                       )}
-                    </React.Fragment>
+                    </Fragment>
                   );
                 })}
               </tbody>
