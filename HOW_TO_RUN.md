@@ -1,6 +1,6 @@
-# Hướng dẫn Cài đặt và Chạy Dự án Dapcode (LiệtCode)
+# Hướng dẫn Cài đặt và Chạy Dự án LiệtCode (Hệ thống hỗ trợ học CTDL & Giải thuật)
 
-Tài liệu hướng dẫn từng bước khởi chạy toàn bộ hệ thống **Dapcode (LiệtCode)** gồm: **PostgreSQL Database**, **Judge0 Sandbox**, **Backend (Spring Boot + DAO/HikariCP)** và **Frontend (React + Bootstrap 5.3)**.
+Tài liệu hướng dẫn từng bước khởi chạy toàn bộ hệ thống **LiệtCode** gồm: **PostgreSQL Database**, **Judge0 Sandbox**, **Backend (Spring Boot + DAO/HikariCP)** và **Frontend (React + Bootstrap 5.3)**.
 
 ---
 
@@ -77,7 +77,7 @@ Mở Terminal tại thư mục `backend-core`:
 Khi thấy dòng `Started BackendCoreApplication ...` và `Tomcat started on port 8080`:
 - **API Base URL**: `http://localhost:8080/api/v1`
 - **Tài liệu API (Swagger UI)**: `http://localhost:8080/swagger-ui/index.html`
-- **Flyway Migration (`V1`–`V13`)**: Tự động khởi tạo schema, 250 bài tập + test case chuẩn hóa (`V3`, `V12`, `V13`), 29 bài giảng lý thuyết (`V6`), starter template đa ngôn ngữ (`V8`, `V12`) và tài khoản quản trị mặc định được băm **BCrypt** tự động bởi `AdminInitializer` (`ADMIN_DEFAULT_USERNAME` / `ADMIN_DEFAULT_EMAIL` / `ADMIN_DEFAULT_PASSWORD`).
+- **Flyway Migration (`V1`–`V15`)**: Tự động khởi tạo schema 6 bảng (`users`, `password_reset_otps`, `problems`, `test_cases`, `theories`, `submissions`), 250 bài tập + test case chuẩn hóa (`V3`, `V12`, `V13`), 29 bài giảng lý thuyết (`V6`), starter template đa ngôn ngữ (`V8`, `V12`), bảng OTP 6 số (`V14`), bảo mật schema (`V15`) và tài khoản quản trị mặc định được băm **BCrypt** tự động bởi `AdminInitializer` (`ADMIN_DEFAULT_USERNAME` / `ADMIN_DEFAULT_EMAIL` / `ADMIN_DEFAULT_PASSWORD`).
 
 ---
 
@@ -109,7 +109,7 @@ Truy cập ứng dụng trên trình duyệt:
 
 Đảm bảo container PostgreSQL (`dapcode-postgres` trên cổng `5432`) đang chạy, sau đó thực thi tại thư mục `backend-core`:
 
-* **Chạy toàn bộ 75 bài kiểm thử (26 Unit Tests + 49 Integration Tests)**:
+* **Chạy toàn bộ 102 bài kiểm thử tự động (53 Unit Tests + 49 Integration Tests)**:
   ```powershell
   cd backend-core
   .\mvnw.cmd test

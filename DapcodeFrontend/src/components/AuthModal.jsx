@@ -525,7 +525,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess, promptMessa
               <p className="mt-1 mb-0 fs-xs text-body-secondary">
                 {isRegisterMode
                   ? 'Bắt đầu luyện thuật toán, lưu tiến độ và tích lũy điểm XP.'
-                  : 'Lưu chuỗi streak, lịch sử nộp bài và nhận phản hồi AI Tutor.'}
+                  : 'Lưu chuỗi streak, lịch sử nộp bài và theo dõi tiến độ luyện tập.'}
               </p>
             </div>
 
